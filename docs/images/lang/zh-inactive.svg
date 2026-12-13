@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="154" height="38" viewBox="0 0 154 38" role="img" aria-label="简体中文">
+  <rect x="4" y="4" width="150" height="34" fill="#2a1520"/>
+  <rect x="1" y="1" width="148" height="32" fill="#140a10" stroke="#4a2838" stroke-width="2"/>
+  <rect x="2" y="2" width="36" height="30" fill="#1e0f18"/>
+  <line x1="38" y1="1" x2="38" y2="33" stroke="#4a2838" stroke-width="2"/>
+  <text x="19.5" y="17.0" dy=".36em" text-anchor="middle" fill="#a8909c" font-family="Cascadia Mono, Consolas, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="700" letter-spacing=".5">ZH</text>
+  <text x="94.0" y="17.0" dy=".36em" text-anchor="middle" fill="#a8909c" font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, Segoe UI, sans-serif" font-size="15" font-weight="600">简体中文</text>
+</svg>
