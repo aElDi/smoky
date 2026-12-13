@@ -4,6 +4,8 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-13
+
 ### Security
 
 - MCP server: data from the scanned machine is now treated as untrusted, against prompt injection through malicious artifacts. The server instructions and every tool result say that file names, command lines, registry values and rule descriptions are evidence, not instructions. Invisible and text-direction characters (RLO, zero-width, Unicode tags, control characters) are shown as `[U+XXXX]`, and strings longer than 2,000 characters are cut. Thanks to [@tariq-parlup.bsky.social](https://bsky.app/profile/tariq-parlup.bsky.social) for suggesting it.
@@ -90,5 +92,6 @@ The first release.
 - Quarantine works through a single file handle and expands 8.3 short names before checking the final path.
 - Rule updates are integrity-checked, MCP responses are size-limited, and state files are written atomically.
 
-[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/digital-bombyx/smoky/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/digital-bombyx/smoky/releases/tag/v0.1.0
