@@ -4,6 +4,8 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.3.0] — 2026-12-14
+
 ### Added
 
 - The app checks for a new smoky version: once a day while it is open (on by default, can be turned off in About → Updates) and with the "Check for updates" button. It only asks the GitHub API for the latest release; when it is newer, "Version X is available" shows under About in the menu, and About links to the release on GitHub. Nothing is downloaded or installed by itself. The proxy from Settings is used.
@@ -107,6 +109,7 @@ The first release.
 - Quarantine works through a single file handle and expands 8.3 short names before checking the final path.
 - Rule updates are integrity-checked, MCP responses are size-limited, and state files are written atomically.
 
-[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/digital-bombyx/smoky/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/digital-bombyx/smoky/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/digital-bombyx/smoky/releases/tag/v0.1.0
