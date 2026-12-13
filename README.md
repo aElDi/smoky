@@ -268,6 +268,8 @@ GitHub Actions builds two artifacts on every push, on the [Actions](https://gith
 
 Both include ClamAV in `clamav\`; its database is downloaded on request (see above).
 
+**Code signing policy:** release builds will be signed through SignPath Foundation, only from GitHub Actions builds of this repository. Who approves releases, what is and isn't signed, and what smoky sends over the network: [CODE_SIGNING.md](CODE_SIGNING.md).
+
 ```powershell
 .\smoky-cli.exe triage                         # check the system
 .\smoky-cli.exe update-rules                   # download the YARA Forge database (core)
