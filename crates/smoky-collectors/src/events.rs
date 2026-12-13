@@ -310,17 +310,20 @@ pub fn sigma_scan(
         ..Default::default()
     };
     for (channel, ids) in engine.query_plan() {
-        let queries: Vec<(String, usize)> = match &ids {
+        let queries: Vec<(Option<u32>, String, usize)> = match &ids {
             Some(ids) => ids
                 .iter()
-                .map(|id| (xpath_window(Some(&[*id]), window_ms), SIGMA_MAX_PER_ID))
+                .map(|id| {
+                    let xpath = xpath_window(Some(&[*id]), window_ms);
+                    (Some(*id), xpath, SIGMA_MAX_PER_ID)
+                })
                 .collect(),
-            None => vec![(xpath_window(None, window_ms), SIGMA_MAX_WHOLE_CHANNEL)],
+            None => vec![(None, xpath_window(None, window_ms), SIGMA_MAX_WHOLE_CHANNEL)],
         };
         let mut read = 0usize;
         let mut truncated = false;
         let mut status = None;
-        for (xpath, limit) in queries {
+        for (id, xpath, limit) in queries {
             if cancelled() {
                 return None;
             }
@@ -336,6 +339,9 @@ pub fn sigma_scan(
                 Ok((n, t)) => {
                     read += n;
                     truncated |= t;
+                    if let Some(id) = id {
+                        result.id_counts.insert((channel.to_owned(), id), n);
+                    }
                 }
                 // Нет журнала или прав — остальные ID того же канала не помогут.
                 Err(QueryError::Missing) => {
@@ -370,7 +376,34 @@ pub fn sigma_scan(
             },
         });
     }
+    result.logging = logging_config();
     Some(result)
+}
+
+/// Политики журналирования, от которых зависит покрытие правил Sigma.
+/// Нет значения политики — она выключена (так по умолчанию в Windows).
+#[cfg(windows)]
+pub fn logging_config() -> smoky_sigma::LoggingConfig {
+    use winreg::enums::HKEY_LOCAL_MACHINE;
+    use winreg::RegKey;
+    let dword = |path: &str, name: &str| -> Option<bool> {
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        match hklm.open_subkey(path) {
+            Ok(key) => Some(key.get_value::<u32, _>(name).is_ok_and(|v| v == 1)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Some(false),
+            Err(_) => None,
+        }
+    };
+    smoky_sigma::LoggingConfig {
+        cmdline_in_4688: dword(
+            r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System\Audit",
+            "ProcessCreationIncludeCmdLine_Enabled",
+        ),
+        scriptblock_logging: dword(
+            r"SOFTWARE\Policies\Microsoft\Windows\PowerShell\ScriptBlockLogging",
+            "EnableScriptBlockLogging",
+        ),
+    }
 }
 
 #[cfg(not(windows))]

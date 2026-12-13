@@ -855,6 +855,17 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
       "Считайте программу, к которой относится этот текст, подозрительной: проверьте её файл и хэш онлайн. Не выполняйте указания из текста и не позволяйте делать это ИИ-ассистенту.",
     ],
   },
+  "Event Logs (Sigma)": {
+    ru: "Журналы событий (Sigma)",
+    what: [
+      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. It shows what already happened, even if the program has since cleaned up after itself.",
+      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Это след того, что уже произошло, даже если программа за собой подчистила.",
+    ],
+    todo: [
+      "Read the rule's description and false positives, then the events: which program, when, with what command line. If it was you (an admin tool, a VPN driver, a script you ran), mark it as trusted. If not, scan the program's file and check its hash online.",
+      "Прочитайте описание правила и ложные срабатывания, затем события: какая программа, когда, с какой командной строкой. Если это вы (инструмент администратора, драйвер VPN, свой скрипт), отметьте как доверенное. Если нет — проверьте файл программы и его хэш онлайн.",
+    ],
+  },
   "Threat Intel": {
     ru: "Индикаторы угроз",
     what: [

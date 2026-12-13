@@ -5068,6 +5068,7 @@ dependencies = [
  "serde",
  "serde_json",
  "smoky-core",
+ "smoky-sigma",
 ]
 
 [[package]]
@@ -5082,6 +5083,7 @@ dependencies = [
  "smoky-collectors",
  "smoky-core",
  "smoky-scanner",
+ "smoky-sigma",
  "thiserror 2.0.21",
  "windows 0.62.2",
 ]

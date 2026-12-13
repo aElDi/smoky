@@ -13,6 +13,7 @@ pub mod defense;
 pub mod fim;
 pub mod ioc;
 pub mod process;
+pub mod sigma;
 pub mod usb;
 pub mod winpath;
 

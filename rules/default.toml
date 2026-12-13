@@ -601,3 +601,12 @@ id = "T1090"
 name = "Proxy/Tunneling Tool"
 weight = 3
 when = ["is_tunnel_tool"]
+
+# Проверка журналов событий правилами Sigma (пакет SigmaHQ скачивается
+# командой update-sigma или кнопкой на «Обзоре»).
+[sigma]
+# За сколько дней читать журналы.
+window_days = 7
+# id правил, которые не применять: шумят на этой машине. id есть в данных
+# находки (rule_id).
+skip_ids = []

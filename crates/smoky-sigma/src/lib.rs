@@ -14,4 +14,6 @@ mod scan;
 pub use convert::LogSource;
 pub use engine::{Engine, Level, SigmaRule, SkipReason, Skipped};
 pub use event::Event;
-pub use scan::{ChannelStat, ChannelStatus, Hits, RuleHits, ScanResult, KEEP_EVENTS_PER_RULE};
+pub use scan::{
+    ChannelStat, ChannelStatus, Hits, LoggingConfig, RuleHits, ScanResult, KEEP_EVENTS_PER_RULE,
+};

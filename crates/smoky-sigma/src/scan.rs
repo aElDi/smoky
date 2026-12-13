@@ -77,15 +77,39 @@ pub struct ChannelStat {
     pub status: ChannelStatus,
 }
 
+/// Настройки Windows, от которых зависит, что вообще попадёт в журналы.
+/// `None` — прочитать не удалось.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
+pub struct LoggingConfig {
+    /// Командная строка в событии 4688 (политика `ProcessCreationIncludeCmdLine_Enabled`).
+    pub cmdline_in_4688: Option<bool>,
+    /// Журналирование блоков скриптов PowerShell (политика `EnableScriptBlockLogging`).
+    /// Без неё 4104 пишется только для блоков, которые PowerShell сам счёл подозрительными.
+    pub scriptblock_logging: Option<bool>,
+}
+
 /// Полный итог проверки.
 #[derive(Clone, Debug, Default)]
 pub struct ScanResult {
     pub hits: Hits,
     pub channels: Vec<ChannelStat>,
+    /// Сколько событий прочитано по каждой паре (канал, ID).
+    pub id_counts: BTreeMap<(String, u32), usize>,
     /// Сколько событий прочитано всего.
     pub events_read: usize,
     /// За сколько дней читали журналы.
     pub window_days: u32,
+    pub logging: LoggingConfig,
+}
+
+impl ScanResult {
+    /// Статус канала, если его читали.
+    pub fn channel(&self, name: &str) -> Option<&ChannelStatus> {
+        self.channels
+            .iter()
+            .find(|c| c.channel.eq_ignore_ascii_case(name))
+            .map(|c| &c.status)
+    }
 }
 
 #[cfg(test)]
