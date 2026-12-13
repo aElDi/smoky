@@ -268,6 +268,15 @@ GitHub Actions builds two artifacts on every push, on the [Actions](https://gith
 
 Both include ClamAV in `clamav\`; its database is downloaded on request (see above).
 
+### 🍨 Scoop
+
+```powershell
+scoop bucket add smoky https://github.com/digital-bombyx/scoop-bucket
+scoop install smoky/smoky
+```
+
+Scoop installs the portable build: `smoky` in the Start menu, `smoky-cli` in any terminal. Data is kept in `%LOCALAPPDATA%\smoky`, so `scoop update smoky` keeps reports and quarantine. The bucket follows releases on its own.
+
 **Code signing policy:** release builds will be signed through SignPath Foundation, only from GitHub Actions builds of this repository. Who approves releases, what is and isn't signed, and what smoky sends over the network: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ```powershell
@@ -333,6 +342,11 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 - **Your own scheduled tasks** go to `persistence.task_whitelist`.
 - **Trusted launcher applications** go to `processes.trusted_launchers`.
 - **MITRE rules** are data (`[[mitre]]` with `when` conditions): new techniques are added without code changes.
+
+## 🗺️ Roadmap
+
+- **Code signing** through SignPath Foundation: applied, waiting for the answer. See [CODE_SIGNING.md](CODE_SIGNING.md).
+- **winget** (`winget install smoky`) once releases are signed: an unsigned antivirus-like installer is a hard sell for the winget review, and a signed one doesn't trip SmartScreen.
 
 ## 🙏 Acknowledgements
 
