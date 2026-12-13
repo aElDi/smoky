@@ -8,7 +8,8 @@ use smoky_sigma::{Engine, SkipReason};
 fn main() {
     let dir = std::env::args().nth(1).expect("укажите папку с правилами");
     let started = std::time::Instant::now();
-    let engine = Engine::load_dir(dir.as_ref(), &HashSet::new()).expect("папка правил");
+    let mut engine = Engine::load_dir(dir.as_ref(), &HashSet::new()).expect("папка правил");
+    engine.add_builtin(&HashSet::new());
     println!(
         "файлов {}, правил {}, пропущено {} за {:?}",
         engine.files(),
@@ -22,6 +23,7 @@ fn main() {
         *by_level.entry(format!("{:?}", r.level)).or_default() += 1;
     }
     println!("по уровню: {by_level:?}");
+    println!("корреляций: {}", engine.correlations().len());
 
     let mut reasons: BTreeMap<String, usize> = BTreeMap::new();
     for s in engine.skipped() {

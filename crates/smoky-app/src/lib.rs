@@ -234,9 +234,10 @@ fn sigma_findings(rules: &Rules, cancelled: &dyn Fn() -> bool) -> Result<Vec<Fin
     };
     let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
     let dir = paths::sigma_dir().join("rules").join("windows");
-    let Ok(engine) = smoky_sigma::Engine::load_dir(&dir, &skip) else {
+    let Ok(mut engine) = smoky_sigma::Engine::load_dir(&dir, &skip) else {
         return Ok(vec![smoky_analysis::sigma::not_installed()]);
     };
+    engine.add_builtin(&skip);
     let result = smoky_collectors::events::sigma_scan(&engine, rules.sigma.window_days, cancelled)
         .ok_or(AppError::Cancelled)?;
     let package = smoky_analysis::sigma::Package {
@@ -317,8 +318,9 @@ pub fn scan_event_logs(
     let rules = Rules::load_or_builtin(&rules_path)?;
     let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
     let dir = paths::sigma_dir().join("rules").join("windows");
-    let engine = smoky_sigma::Engine::load_dir(&dir, &skip)
+    let mut engine = smoky_sigma::Engine::load_dir(&dir, &skip)
         .map_err(|_| AppError::Io("@sigma_missing".into()))?;
+    engine.add_builtin(&skip);
     let started = Local::now();
     let result = smoky_collectors::events::sigma_scan_files(&engine, &files, &cancelled, progress)
         .ok_or(AppError::Cancelled)?;

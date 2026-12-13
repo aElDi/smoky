@@ -919,8 +919,8 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
   "Event Logs (Sigma)": {
     ru: "Журналы событий (Sigma)",
     what: [
-      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. It shows what already happened, even if the program has since cleaned up after itself.",
-      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Это след того, что уже произошло, даже если программа за собой подчистила.",
+      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. Some findings are correlations: not one event but a combination over time, such as many failed logons followed by a successful one; their details list each time window with its events. It shows what already happened, even if the program has since cleaned up after itself.",
+      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Часть находок — корреляции: не одно событие, а их сочетание во времени, например серия неудачных входов, а за ней удачный; в подробностях — каждое такое окно времени с событиями. Это след того, что уже произошло, даже если программа за собой подчистила.",
     ],
     todo: [
       "Read the rule's description and false positives, then the events: which program, when, with what command line. If it was you (an admin tool, a VPN driver, a script you ran), mark it as trusted. If not, scan the program's file and check its hash online.",

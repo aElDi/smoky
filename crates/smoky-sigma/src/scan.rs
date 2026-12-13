@@ -21,21 +21,32 @@ pub struct RuleHits {
 
 /// Совпадения по индексу правила в [`Engine::rules`].
 #[derive(Clone, Debug, Default)]
-pub struct Hits(BTreeMap<usize, RuleHits>);
+pub struct Hits {
+    rules: BTreeMap<usize, RuleHits>,
+    /// Все события правил, на которые ссылаются корреляции (до
+    /// [`crate::correlate::MAX_OCCURRENCES`] на правило).
+    occurrences: BTreeMap<usize, Vec<Event>>,
+}
 
 impl Hits {
     pub fn is_empty(&self) -> bool {
-        self.0.is_empty()
+        self.rules.is_empty()
     }
 
-    /// Правила с совпадениями, по порядку загрузки.
+    /// Правила с совпадениями, по порядку загрузки. Правила, которые
+    /// служат только частью корреляции, сюда не входят.
     pub fn iter<'a>(
         &'a self,
         engine: &'a Engine,
     ) -> impl Iterator<Item = (&'a SigmaRule, &'a RuleHits)> + 'a {
-        self.0
+        self.rules
             .iter()
             .filter_map(|(i, h)| engine.rules().get(*i).map(|r| (r, h)))
+            .filter(|(r, _)| r.generate)
+    }
+
+    pub(crate) fn occurrences(&self) -> &BTreeMap<usize, Vec<Event>> {
+        &self.occurrences
     }
 }
 
@@ -45,10 +56,16 @@ impl Engine {
     pub fn check(&self, event: &Event, hits: &mut Hits) -> usize {
         let mut n = 0;
         for index in self.matching_indices(event) {
-            let entry = hits.0.entry(index).or_default();
+            let entry = hits.rules.entry(index).or_default();
             entry.count += 1;
             if entry.events.len() < KEEP_EVENTS_PER_RULE {
                 entry.events.push(event.clone());
+            }
+            if self.is_referenced(index) {
+                let occ = hits.occurrences.entry(index).or_default();
+                if occ.len() < crate::correlate::MAX_OCCURRENCES {
+                    occ.push(event.clone());
+                }
             }
             n += 1;
         }

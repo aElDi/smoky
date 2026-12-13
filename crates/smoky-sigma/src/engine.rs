@@ -8,6 +8,7 @@ use serde_yaml::Value as Yaml;
 use tau_engine::{Optimisations, Rule as Tau};
 
 use crate::convert::{convert, LogSource};
+use crate::correlate::{self, Correlation, CorrelationHits, Ref};
 use crate::event::{Event, View};
 use crate::mapping::{sources, Source};
 
@@ -29,7 +30,7 @@ pub enum Level {
 }
 
 impl Level {
-    fn parse(s: &str) -> Level {
+    pub(crate) fn parse(s: &str) -> Level {
         match s {
             "critical" => Level::Critical,
             "high" => Level::High,
@@ -44,6 +45,11 @@ impl Level {
 #[derive(Clone, Debug)]
 pub struct SigmaRule {
     pub id: String,
+    /// Имя для ссылок из корреляций (`name:`); может быть пустым.
+    pub name: String,
+    /// Показывать находку по самому правилу. Нет — если на него ссылается
+    /// корреляция без `generate: true` (правило — только её часть).
+    pub generate: bool,
     pub title: String,
     pub description: String,
     pub level: Level,
@@ -115,6 +121,29 @@ pub struct Engine {
     skipped: Vec<Skipped>,
     files: usize,
     by_channel: HashMap<String, Vec<(usize, Source)>>,
+    /// Имя и id правила → индекс.
+    by_name: HashMap<String, usize>,
+    correlations: Vec<Correlation>,
+    /// Разрешённые ссылки каждой корреляции; `None` — не все нашлись.
+    corr_refs: Vec<Option<Vec<Ref>>>,
+    /// Правила, события которых нужны корреляциям.
+    referenced: HashSet<usize>,
+}
+
+/// Папка встроенных правил в именах файлов.
+const BUILTIN_PREFIX: &str = "smoky/";
+
+/// Встроенные правила smoky: базовые правила и корреляции к ним.
+const BUILTIN: &[(&str, &str)] = &[(
+    "smoky/correlations.yml",
+    include_str!("../rules/correlations.yml"),
+)];
+
+/// Документы YAML одного файла (разделитель — строка `---`).
+fn split_docs(text: &str) -> Vec<&str> {
+    static SEP: std::sync::LazyLock<regex::Regex> =
+        std::sync::LazyLock::new(|| regex::Regex::new(r"(?m)^---[ \t]*\r?$").expect("valid regex"));
+    SEP.split(text).filter(|d| !d.trim().is_empty()).collect()
 }
 
 fn strings(map: &serde_yaml::Mapping, key: &str) -> Vec<String> {
@@ -217,9 +246,138 @@ impl Engine {
         Ok(engine)
     }
 
+    /// Добавляет встроенные правила smoky (корреляции и их базовые
+    /// правила). Каждый документ файла — отдельное правило.
+    pub fn add_builtin(&mut self, skip_ids: &HashSet<String>) {
+        for (file, text) in BUILTIN {
+            for doc in split_docs(text) {
+                self.add(file, doc, skip_ids);
+                self.files -= 1;
+            }
+            self.files += 1;
+        }
+    }
+
     /// Добавляет правила из текста одного файла.
     pub fn add(&mut self, file: &str, text: &str, skip_ids: &HashSet<String>) {
         self.files += 1;
+        // Корреляции — отдельными документами; остальные документы такого
+        // файла — обычные правила, каждое само по себе
+        let docs = split_docs(text);
+        let parsed: Vec<Option<Yaml>> = docs.iter().map(|d| serde_yaml::from_str(d).ok()).collect();
+        if parsed.iter().flatten().any(correlate::is_correlation) {
+            for (doc, yaml) in docs.iter().zip(parsed) {
+                match yaml {
+                    Some(y) if correlate::is_correlation(&y) => {
+                        self.add_correlation(file, &y, skip_ids)
+                    }
+                    _ => {
+                        self.add_rules(file, doc, skip_ids);
+                    }
+                }
+            }
+        } else {
+            self.add_rules(file, text, skip_ids);
+        }
+        self.link();
+    }
+
+    fn add_correlation(&mut self, file: &str, doc: &Yaml, skip_ids: &HashSet<String>) {
+        let skip = |reason| Skipped {
+            file: file.to_owned(),
+            reason,
+        };
+        match correlate::parse(file, doc) {
+            Ok(c)
+                if skip_ids.contains(&c.id)
+                    || matches!(c.status.as_str(), "deprecated" | "unsupported") =>
+            {
+                self.skipped.push(skip(SkipReason::Disabled));
+            }
+            Ok(c) => {
+                self.correlations.push(c);
+                self.corr_refs.push(None);
+            }
+            Err(e) => self.skipped.push(skip(SkipReason::Unsupported(e))),
+        }
+    }
+
+    /// Разрешить ссылки корреляций и отметить правила, которые им нужны.
+    fn link(&mut self) {
+        if self.correlations.is_empty() && self.referenced.is_empty() {
+            return;
+        }
+        let corr_by_name: HashMap<&str, usize> = self
+            .correlations
+            .iter()
+            .enumerate()
+            .flat_map(|(i, c)| [(c.name.as_str(), i), (c.id.as_str(), i)])
+            .filter(|(n, _)| !n.is_empty())
+            .collect();
+        self.referenced.clear();
+        for r in &mut self.rules {
+            r.generate = !r.file.starts_with(BUILTIN_PREFIX);
+        }
+        let mut silenced = Vec::new();
+        for (i, c) in self.correlations.iter().enumerate() {
+            let refs: Option<Vec<Ref>> = c
+                .rules
+                .iter()
+                .map(|name| {
+                    self.by_name
+                        .get(name)
+                        .map(|&r| Ref::Rule(r))
+                        .or_else(|| corr_by_name.get(name.as_str()).map(|&k| Ref::Corr(k)))
+                })
+                .collect();
+            if let Some(refs) = &refs {
+                for r in refs {
+                    if let Ref::Rule(k) = r {
+                        self.referenced.insert(*k);
+                        if !c.generate {
+                            silenced.push(*k);
+                        }
+                    }
+                }
+            }
+            self.corr_refs[i] = refs;
+        }
+        for k in silenced {
+            self.rules[k].generate = false;
+        }
+    }
+
+    /// Корреляции, загруженные вместе с правилами.
+    pub fn correlations(&self) -> &[Correlation] {
+        &self.correlations
+    }
+
+    /// Нужны ли события правила корреляциям.
+    pub(crate) fn is_referenced(&self, index: usize) -> bool {
+        self.referenced.contains(&index)
+    }
+
+    /// Посчитать корреляции по запомненным событиям. Результат — по
+    /// индексу в [`Engine::correlations`].
+    pub fn correlate(&self, hits: &crate::Hits) -> Vec<CorrelationHits> {
+        let names = |i: usize| -> Vec<&str> {
+            let r = &self.rules[i];
+            [r.name.as_str(), r.id.as_str()]
+                .into_iter()
+                .filter(|n| !n.is_empty())
+                .collect()
+        };
+        correlate::evaluate(
+            &self.correlations,
+            &self.corr_refs,
+            &correlate::Inputs {
+                occurrences: hits.occurrences(),
+                rule_names: &names,
+            },
+        )
+    }
+
+    fn add_rules(&mut self, file: &str, text: &str, skip_ids: &HashSet<String>) {
         let skip = |reason| Skipped {
             file: file.to_owned(),
             reason,
@@ -277,6 +435,9 @@ impl Engine {
             .map_err(|e| SkipReason::Unsupported(e.to_string()))?
             .optimise(Optimisations::default());
         Ok(SigmaRule {
+            name: string(map, "name"),
+            // Базовые правила smoky — только части корреляций
+            generate: !file.starts_with(BUILTIN_PREFIX),
             title: string(map, "title"),
             description: string(map, "description"),
             level: Level::parse(&string(map, "level")),
@@ -296,6 +457,11 @@ impl Engine {
 
     fn push(&mut self, rule: SigmaRule) {
         let index = self.rules.len();
+        for n in [&rule.name, &rule.id] {
+            if !n.is_empty() {
+                self.by_name.entry(n.clone()).or_insert(index);
+            }
+        }
         for s in &rule.sources {
             self.by_channel
                 .entry(s.channel.to_ascii_lowercase())
