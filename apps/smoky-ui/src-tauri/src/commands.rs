@@ -25,6 +25,7 @@ pub struct State {
     triage_cancel: Mutex<Option<Arc<AtomicBool>>>,
     clamav_busy: AtomicBool,
     clamav_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    sigma_busy: AtomicBool,
 }
 
 type Res<T> = Result<T, String>;
@@ -641,6 +642,52 @@ pub fn cancel_clamav_update(state: tauri::State<'_, State>) {
             c.store(true, Ordering::Relaxed);
         }
     }
+}
+
+/// Установленные правила Sigma (пакет Core SigmaHQ).
+#[derive(Serialize)]
+pub struct SigmaStatus {
+    /// Тег релиза SigmaHQ (`r2026-07-01`); `None` — правила не скачаны.
+    tag: Option<String>,
+    package: Option<String>,
+    downloaded: Option<chrono::DateTime<chrono::Local>>,
+    /// Сколько правил `.yml` установлено.
+    files: usize,
+    dir: String,
+    /// Последнее обновление ничего не скачало: версия уже последняя.
+    up_to_date: bool,
+}
+
+fn sigma_status_of(
+    info: Option<smoky_scanner::sigma_update::SigmaInfo>,
+    up_to_date: bool,
+) -> SigmaStatus {
+    SigmaStatus {
+        tag: info.as_ref().map(|i| i.tag.clone()),
+        package: info.as_ref().map(|i| i.package.clone()),
+        downloaded: info.as_ref().and_then(|i| i.downloaded),
+        files: info.as_ref().map_or(0, |i| i.files),
+        dir: paths::sigma_dir().display().to_string(),
+        up_to_date,
+    }
+}
+
+#[tauri::command]
+pub fn sigma_status() -> SigmaStatus {
+    sigma_status_of(smoky_app::sigma_status(), false)
+}
+
+/// Скачать или обновить правила Sigma. Ход — событиями `sigma-log`.
+#[tauri::command]
+pub async fn sigma_update(app: AppHandle, state: tauri::State<'_, State>) -> Res<SigmaStatus> {
+    let _busy = Busy::take(&state.sigma_busy, "update")?;
+    blocking(move || {
+        let u = smoky_app::update_sigma(&mut |m| {
+            let _ = app.emit("sigma-log", m);
+        })?;
+        Ok(sigma_status_of(Some(u.info), u.up_to_date))
+    })
+    .await
 }
 
 /// Флаг запуска MCP-сервера: `smoky.exe --mcp`.

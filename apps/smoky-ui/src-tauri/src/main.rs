@@ -67,6 +67,8 @@ fn main() {
             commands::clamav_status,
             commands::clamav_update,
             commands::cancel_clamav_update,
+            commands::sigma_status,
+            commands::sigma_update,
             commands::mcp_status,
             commands::mcp_connect,
             commands::mcp_disconnect,

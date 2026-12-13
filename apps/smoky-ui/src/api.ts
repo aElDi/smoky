@@ -139,6 +139,8 @@ export const api = {
   /** Скачать или обновить базу встроенного ClamAV (freshclam). */
   clamavUpdate: () => invoke<ClamInfo | null>("clamav_update"),
   cancelClamavUpdate: () => invoke<void>("cancel_clamav_update"),
+  sigmaStatus: () => invoke<SigmaStatus>("sigma_status"),
+  sigmaUpdate: () => invoke<SigmaStatus>("sigma_update"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),
   mcpConnect: () => invoke<void>("mcp_connect"),
   mcpDisconnect: () => invoke<void>("mcp_disconnect"),
@@ -204,6 +206,18 @@ export interface ClamInfo {
   bundled: boolean;
   /** База сигнатур скачана. */
   has_db: boolean;
+}
+
+/** Правила Sigma (пакет Core SigmaHQ) для проверки журналов событий. */
+export interface SigmaStatus {
+  /** Тег релиза SigmaHQ (`r2026-07-01`); null — правила не скачаны. */
+  tag: string | null;
+  package: string | null;
+  downloaded: string | null;
+  files: number;
+  dir: string;
+  /** Последнее обновление ничего не скачало: версия уже последняя. */
+  up_to_date: boolean;
 }
 
 export type Verdict =
@@ -300,6 +314,9 @@ export const on = {
   /** Строки freshclam при загрузке базы ClamAV. */
   clamavLog: (f: (line: string) => void): Promise<UnlistenFn> =>
     listen<string>("clamav-log", (e) => f(e.payload)),
+  /** Ход загрузки правил Sigma. */
+  sigmaLog: (f: (line: string) => void): Promise<UnlistenFn> =>
+    listen<string>("sigma-log", (e) => f(e.payload)),
   /** Пути из меню проводника, пришедшие в уже открытое окно. */
   openPaths: (f: (paths: string[]) => void): Promise<UnlistenFn> =>
     listen<string[]>("open-paths", (e) => f(e.payload)),

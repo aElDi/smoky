@@ -394,6 +394,22 @@ pub fn update_ioc(
         .map_err(|e| e.to_string())
 }
 
+/// Скачать или обновить правила Sigma (пакет Core SigmaHQ, через прокси
+/// из настроек).
+pub fn update_sigma(
+    log: &mut dyn FnMut(&str),
+) -> std::result::Result<smoky_scanner::sigma_update::SigmaUpdated, String> {
+    // Загрузка настроек задаёт прокси для загрузок
+    let _ = settings::Settings::load();
+    let dir = paths::sigma_dir();
+    smoky_scanner::sigma_update::update(&dir, log).map_err(|e| e.to_string())
+}
+
+/// Установленный пакет Sigma (`version.json`); `None` — не скачан.
+pub fn sigma_status() -> Option<smoky_scanner::sigma_update::SigmaInfo> {
+    smoky_scanner::sigma_update::installed(&paths::sigma_dir())
+}
+
 /// Сколько файлов ClamAV проверяет одновременно.
 fn clamd_threads() -> usize {
     std::thread::available_parallelism()
