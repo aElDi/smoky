@@ -6,7 +6,7 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ### Security
 
-- MCP server: data from the scanned machine is now treated as untrusted, against prompt injection through malicious artifacts. The server instructions and every tool result say that file names, command lines, registry values and rule descriptions are evidence, not instructions. Invisible and text-direction characters (RLO, zero-width, Unicode tags, control characters) are shown as `[U+XXXX]`, and strings longer than 2,000 characters are cut. Thanks to the Bluesky reader who suggested it.
+- MCP server: data from the scanned machine is now treated as untrusted, against prompt injection through malicious artifacts. The server instructions and every tool result say that file names, command lines, registry values and rule descriptions are evidence, not instructions. Invisible and text-direction characters (RLO, zero-width, Unicode tags, control characters) are shown as `[U+XXXX]`, and strings longer than 2,000 characters are cut. Thanks to [@tariq-parlup.bsky.social](https://bsky.app/profile/tariq-parlup.bsky.social) for suggesting it.
 
 ## [0.1.0] — 2026-12-08
 
