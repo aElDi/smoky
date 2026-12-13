@@ -1,9 +1,13 @@
-//! События журналов Windows за последние 24 часа (аналог
-//! `Get-IRSecurityEvents`). XPath-фильтр выполняет сама служба журналов,
-//! поэтому в память попадают только нужные события.
+//! События журналов Windows.
 //!
-//! Отличие от IRScout: событие 7045 (установка службы) пишется в журнал
-//! System, а не Security, — его запрашиваем там.
+//! - [`collect`] — фиксированные ID за последние 24 часа (аналог
+//!   `Get-IRSecurityEvents`). Отличие от IRScout: событие 7045 (установка
+//!   службы) пишется в журнал System, а не Security, — его запрашиваем там.
+//! - [`sigma_scan`] — журналы, нужные правилам Sigma, за несколько дней;
+//!   события проверяются по мере чтения и в памяти не копятся.
+//!
+//! XPath-фильтр выполняет сама служба журналов, поэтому до нас доходят
+//! только нужные события.
 
 use regex::Regex;
 use smoky_core::snapshot::SecurityEvent;
@@ -15,15 +19,28 @@ use std::sync::LazyLock;
 /// журнала) и 4720 (новая учётная запись).
 pub const MAX_EVENTS_PER_ID: usize = 2000;
 
-const WINDOW_MS: u64 = 24 * 60 * 60 * 1000;
+/// Для Sigma: самые свежие события на один ID канала.
+pub const SIGMA_MAX_PER_ID: usize = 10_000;
+/// Для Sigma: предел на канал, который читается целиком (правила без `EventID`).
+pub const SIGMA_MAX_WHOLE_CHANNEL: usize = 20_000;
+
+const DAY_MS: u64 = 24 * 60 * 60 * 1000;
 
 /// XPath-запрос по списку ID за последние 24 часа.
 pub fn xpath(ids: &[u32]) -> String {
-    let ids: Vec<String> = ids.iter().map(|i| format!("EventID={i}")).collect();
-    format!(
-        "*[System[({}) and TimeCreated[timediff(@SystemTime) <= {WINDOW_MS}]]]",
-        ids.join(" or ")
-    )
+    xpath_window(Some(ids), DAY_MS)
+}
+
+/// XPath-запрос за последние `window_ms`; `ids == None` — все события канала.
+pub fn xpath_window(ids: Option<&[u32]>, window_ms: u64) -> String {
+    let time = format!("TimeCreated[timediff(@SystemTime) <= {window_ms}]");
+    match ids {
+        Some(ids) => {
+            let ids: Vec<String> = ids.iter().map(|i| format!("EventID={i}")).collect();
+            format!("*[System[({}) and {time}]]", ids.join(" or "))
+        }
+        None => format!("*[System[{time}]]"),
+    }
 }
 
 fn unescape(s: &str) -> String {
@@ -31,6 +48,9 @@ fn unescape(s: &str) -> String {
         .replace("&gt;", ">")
         .replace("&quot;", "\"")
         .replace("&apos;", "'")
+        .replace("&#13;", "\r")
+        .replace("&#10;", "\n")
+        .replace("&#9;", "\t")
         .replace("&amp;", "&")
 }
 
@@ -40,6 +60,23 @@ static RE_TIME: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"<TimeCreated SystemTime=['"]([^'"]+)['"]"#).unwrap());
 static RE_DATA: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r#"<Data Name=['"]([^'"]+)['"](?:/>|>([^<]*)</Data>)"#).unwrap());
+static RE_DATA_UNNAMED: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<Data>([^<]*)</Data>").unwrap());
+static RE_PROVIDER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r#"<Provider Name=['"]([^'"]+)['"]"#).unwrap());
+static RE_CHANNEL: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<Channel>([^<]*)</Channel>").unwrap());
+static RE_RECORD: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<EventRecordID>(\d+)</EventRecordID>").unwrap());
+static RE_COMPUTER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"<Computer>([^<]*)</Computer>").unwrap());
+static RE_USERDATA: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"(?s)<UserData>(.*)</UserData>").unwrap());
+/// Лист XML: `<Имя атрибуты>текст</Имя>`. Обратных ссылок в `regex` нет,
+/// совпадение имён проверяем в коде.
+static RE_LEAF: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"<([A-Za-z_][\w.\-]*)(?:\s[^>]*)?>([^<]*)</([A-Za-z_][\w.\-]*)>").unwrap()
+});
 
 /// Разобрать XML события (`EvtRenderEventXml`).
 pub fn parse_event_xml(xml: &str) -> Option<SecurityEvent> {
@@ -59,29 +96,109 @@ pub fn parse_event_xml(xml: &str) -> Option<SecurityEvent> {
     Some(SecurityEvent { id, time, data })
 }
 
+fn capture(re: &Regex, xml: &str) -> String {
+    re.captures(xml)
+        .map(|c| unescape(&c[1]))
+        .unwrap_or_default()
+}
+
+/// Разобрать XML события для правил Sigma: системные поля, все `Data`
+/// (пустые и «-» тоже: правила их проверяют), безымянные `Data`
+/// (Windows PowerShell 400/600/800) — в поле `Data` через перевод строки,
+/// листья `UserData` (RDP, служба заданий) — по именам элементов.
+pub fn parse_sigma_event(xml: &str) -> Option<smoky_sigma::Event> {
+    let id = RE_ID.captures(xml)?[1].parse().ok()?;
+    let mut fields: BTreeMap<String, String> = RE_DATA
+        .captures_iter(xml)
+        .map(|c| {
+            let v = c.get(2).map(|m| unescape(m.as_str())).unwrap_or_default();
+            (c[1].to_string(), v)
+        })
+        .collect();
+    let unnamed: Vec<String> = RE_DATA_UNNAMED
+        .captures_iter(xml)
+        .map(|c| unescape(&c[1]))
+        .collect();
+    if !unnamed.is_empty() {
+        fields
+            .entry("Data".to_owned())
+            .or_insert_with(|| unnamed.join("\n"));
+    }
+    if let Some(user) = RE_USERDATA.captures(xml) {
+        for c in RE_LEAF.captures_iter(&user[1]) {
+            if c[1] == c[3] {
+                fields
+                    .entry(c[1].to_owned())
+                    .or_insert_with(|| unescape(&c[2]));
+            }
+        }
+    }
+    Some(smoky_sigma::Event {
+        channel: capture(&RE_CHANNEL, xml),
+        provider: capture(&RE_PROVIDER, xml),
+        id,
+        record_id: capture(&RE_RECORD, xml).parse().unwrap_or(0),
+        time: capture(&RE_TIME, xml),
+        computer: capture(&RE_COMPUTER, xml),
+        fields,
+    })
+}
+
+/// Почему запрос к журналу не удался.
+#[derive(Debug)]
+enum QueryError {
+    Missing,
+    Denied,
+    Other(String),
+}
+
+/// Прочитать события канала по XPath (самые свежие первыми) и отдать XML
+/// каждого в `f`, не больше `limit`. Возвращает (сколько отдано, упёрлись ли
+/// в лимит). `cancelled` проверяется после каждой пачки.
 #[cfg(windows)]
-fn query(channel: &str, ids: &[u32], limit: usize) -> Option<Vec<SecurityEvent>> {
-    use windows::core::HSTRING;
+fn query_each(
+    channel: &str,
+    xpath: &str,
+    limit: usize,
+    cancelled: &dyn Fn() -> bool,
+    f: &mut dyn FnMut(&str),
+) -> Result<(usize, bool), QueryError> {
+    use windows::core::{HRESULT, HSTRING};
+    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_EVT_CHANNEL_NOT_FOUND};
     use windows::Win32::System::EventLog::{
         EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender,
         EvtRenderEventXml, EVT_HANDLE,
     };
 
-    if ids.is_empty() {
-        return Some(Vec::new());
-    }
-    let mut out = Vec::new();
+    let mut count = 0usize;
     unsafe {
         let q = EvtQuery(
             None,
             &HSTRING::from(channel),
-            &HSTRING::from(xpath(ids)),
+            &HSTRING::from(xpath),
             EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
         )
-        .ok()?;
+        .map_err(|e| {
+            let code = e.code();
+            if code == HRESULT::from_win32(ERROR_EVT_CHANNEL_NOT_FOUND.0) {
+                QueryError::Missing
+            } else if code == HRESULT::from_win32(ERROR_ACCESS_DENIED.0) {
+                QueryError::Denied
+            } else {
+                QueryError::Other(e.message())
+            }
+        })?;
 
         let mut buf: Vec<u16> = vec![0; 16 * 1024];
-        'outer: while out.len() < limit {
+        let mut truncated = false;
+        'outer: loop {
+            if count >= limit {
+                truncated = true;
+                break;
+            }
+            if cancelled() {
+                break;
+            }
             let mut handles = [0isize; 64];
             let mut got = 0u32;
             if EvtNext(q, &mut handles, 1000, 0, &mut got).is_err() || got == 0 {
@@ -117,23 +234,37 @@ fn query(channel: &str, ids: &[u32], limit: usize) -> Option<Vec<SecurityEvent>>
                 }
                 if ok {
                     let len = (used as usize / 2).saturating_sub(1).min(buf.len());
-                    let xml = String::from_utf16_lossy(&buf[..len]);
-                    if let Some(e) = parse_event_xml(&xml) {
-                        out.push(e);
-                    }
+                    f(&String::from_utf16_lossy(&buf[..len]));
+                    count += 1;
                 }
                 let _ = EvtClose(h);
-                if out.len() >= limit {
+                if count >= limit {
                     // закрыть оставшиеся хэндлы пачки
                     for &rest in &batch[i + 1..] {
                         let _ = EvtClose(EVT_HANDLE(rest));
                     }
+                    truncated = true;
                     break 'outer;
                 }
             }
         }
         let _ = EvtClose(q);
+        Ok((count, truncated))
     }
+}
+
+#[cfg(windows)]
+fn query(channel: &str, ids: &[u32], limit: usize) -> Option<Vec<SecurityEvent>> {
+    if ids.is_empty() {
+        return Some(Vec::new());
+    }
+    let mut out = Vec::new();
+    query_each(channel, &xpath(ids), limit, &|| false, &mut |xml| {
+        if let Some(e) = parse_event_xml(xml) {
+            out.push(e);
+        }
+    })
+    .ok()?;
     Some(out)
 }
 
@@ -162,6 +293,98 @@ pub fn collect(_ids: &[u32]) -> Option<Vec<SecurityEvent>> {
     None
 }
 
+/// Прочитать журналы по плану движка за `window_days` дней и проверить
+/// каждое событие правилами. ID запрашиваются по одному: так шумный ID не
+/// вытеснит редкий. `None` — проверку отменили.
+#[cfg(windows)]
+pub fn sigma_scan(
+    engine: &smoky_sigma::Engine,
+    window_days: u32,
+    cancelled: &dyn Fn() -> bool,
+) -> Option<smoky_sigma::ScanResult> {
+    use smoky_sigma::{ChannelStat, ChannelStatus, ScanResult};
+
+    let window_ms = u64::from(window_days.max(1)) * DAY_MS;
+    let mut result = ScanResult {
+        window_days,
+        ..Default::default()
+    };
+    for (channel, ids) in engine.query_plan() {
+        let queries: Vec<(String, usize)> = match &ids {
+            Some(ids) => ids
+                .iter()
+                .map(|id| (xpath_window(Some(&[*id]), window_ms), SIGMA_MAX_PER_ID))
+                .collect(),
+            None => vec![(xpath_window(None, window_ms), SIGMA_MAX_WHOLE_CHANNEL)],
+        };
+        let mut read = 0usize;
+        let mut truncated = false;
+        let mut status = None;
+        for (xpath, limit) in queries {
+            if cancelled() {
+                return None;
+            }
+            let outcome = query_each(channel, &xpath, limit, cancelled, &mut |xml| {
+                if let Some(mut event) = parse_sigma_event(xml) {
+                    if event.channel.is_empty() {
+                        event.channel = channel.to_owned();
+                    }
+                    engine.check(&event, &mut result.hits);
+                }
+            });
+            match outcome {
+                Ok((n, t)) => {
+                    read += n;
+                    truncated |= t;
+                }
+                // Нет журнала или прав — остальные ID того же канала не помогут.
+                Err(QueryError::Missing) => {
+                    status = Some(ChannelStatus::Missing);
+                    break;
+                }
+                Err(QueryError::Denied) => {
+                    status = Some(ChannelStatus::Denied);
+                    break;
+                }
+                Err(QueryError::Other(message)) => {
+                    status.get_or_insert(ChannelStatus::Error { message });
+                }
+            }
+        }
+        if cancelled() {
+            return None;
+        }
+        result.events_read += read;
+        result.channels.push(ChannelStat {
+            channel: channel.to_owned(),
+            status: match status {
+                Some(ChannelStatus::Error { .. }) if read > 0 => ChannelStatus::Read {
+                    events: read,
+                    truncated,
+                },
+                Some(s) => s,
+                None => ChannelStatus::Read {
+                    events: read,
+                    truncated,
+                },
+            },
+        });
+    }
+    Some(result)
+}
+
+#[cfg(not(windows))]
+pub fn sigma_scan(
+    _engine: &smoky_sigma::Engine,
+    window_days: u32,
+    _cancelled: &dyn Fn() -> bool,
+) -> Option<smoky_sigma::ScanResult> {
+    Some(smoky_sigma::ScanResult {
+        window_days,
+        ..Default::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,6 +394,10 @@ mod tests {
         assert_eq!(
             xpath(&[4625, 4720]),
             "*[System[(EventID=4625 or EventID=4720) and TimeCreated[timediff(@SystemTime) <= 86400000]]]"
+        );
+        assert_eq!(
+            xpath_window(None, 7 * DAY_MS),
+            "*[System[TimeCreated[timediff(@SystemTime) <= 604800000]]]"
         );
     }
 
@@ -185,5 +412,65 @@ mod tests {
         assert_eq!(e.data["Note"], "a & b");
         assert!(!e.data.contains_key("WorkstationName"));
         assert!(!e.data.contains_key("Empty"));
+    }
+
+    #[test]
+    fn parses_sigma_event_system_and_event_data() {
+        let xml = r#"<Event xmlns='http://schemas.microsoft.com/win/2004/08/events/event'><System><Provider Name='Microsoft-Windows-Security-Auditing' Guid='{54849625-5478-4994-a5ba-3e3b0328c30d}'/><EventID>4688</EventID><Version>2</Version><TimeCreated SystemTime='2026-12-05T17:58:01.1234567Z'/><EventRecordID>123456</EventRecordID><Channel>Security</Channel><Computer>PC-1</Computer></System><EventData><Data Name='NewProcessName'>C:\Windows\System32\cmd.exe</Data><Data Name='CommandLine'>cmd /c "echo &lt;x&gt;"&#13;&#10;</Data><Data Name='TokenElevationType'>%%1936</Data><Data Name='SubjectDomainName'>-</Data><Data Name='Empty'/></EventData></Event>"#;
+        let e = parse_sigma_event(xml).unwrap();
+        assert_eq!(e.id, 4688);
+        assert_eq!(e.channel, "Security");
+        assert_eq!(e.provider, "Microsoft-Windows-Security-Auditing");
+        assert_eq!(e.record_id, 123456);
+        assert_eq!(e.computer, "PC-1");
+        assert_eq!(e.time, "2026-12-05T17:58:01.1234567Z");
+        assert_eq!(e.fields["NewProcessName"], r"C:\Windows\System32\cmd.exe");
+        assert_eq!(e.fields["CommandLine"], "cmd /c \"echo <x>\"\r\n");
+        assert_eq!(e.fields["TokenElevationType"], "%%1936");
+        // В отличие от parse_event_xml, «-» и пустые значения сохраняются.
+        assert_eq!(e.fields["SubjectDomainName"], "-");
+        assert_eq!(e.fields["Empty"], "");
+    }
+
+    #[test]
+    fn parses_sigma_event_unnamed_data_and_user_data() {
+        let classic = r#"<Event><System><Provider Name='PowerShell'/><EventID Qualifiers='0'>400</EventID><Channel>Windows PowerShell</Channel></System><EventData><Data>Available</Data><Data>None</Data><Data>	HostName=ConsoleHost
+	HostApplication=powershell.exe -nop -w hidden</Data></EventData></Event>"#;
+        let e = parse_sigma_event(classic).unwrap();
+        assert_eq!(e.id, 400);
+        assert!(e.fields["Data"].contains("HostApplication=powershell.exe -nop"));
+        assert!(e.fields["Data"].starts_with("Available\nNone\n"));
+
+        let rdp = r#"<Event><System><Provider Name='Microsoft-Windows-TerminalServices-LocalSessionManager'/><EventID>21</EventID><Channel>Microsoft-Windows-TerminalServices-LocalSessionManager/Operational</Channel></System><UserData><EventXML xmlns='Event_NS'><User>PC\admin</User><SessionID>2</SessionID><Address>203.0.113.9</Address></EventXML></UserData></Event>"#;
+        let e = parse_sigma_event(rdp).unwrap();
+        assert_eq!(e.fields["User"], r"PC\admin");
+        assert_eq!(e.fields["Address"], "203.0.113.9");
+        assert_eq!(e.fields["SessionID"], "2");
+        assert!(!e.fields.contains_key("EventXML"));
+    }
+
+    #[test]
+    fn parsed_event_matches_sigma_rule() {
+        let mut engine = smoky_sigma::Engine::default();
+        engine.add(
+            "svc.yml",
+            r#"
+title: Service Installed From AppData
+id: svc
+logsource: {product: windows, service: system}
+detection:
+    selection:
+        Provider_Name: 'Service Control Manager'
+        EventID: 7045
+        ImagePath|contains: '\AppData\'
+    condition: selection
+level: high
+"#,
+            &Default::default(),
+        );
+        let xml = r#"<Event><System><Provider Name='Service Control Manager' Guid='{555908d1-a6d7-4695-8e1e-26931d2012f4}' EventSourceName='Service Control Manager'/><EventID Qualifiers='16384'>7045</EventID><Channel>System</Channel></System><EventData><Data Name='ServiceName'>upd</Data><Data Name='ImagePath'>C:\Users\u\AppData\Roaming\upd.exe</Data></EventData></Event>"#;
+        let event = parse_sigma_event(xml).unwrap();
+        let mut hits = smoky_sigma::Hits::default();
+        assert_eq!(engine.check(&event, &mut hits), 1);
     }
 }

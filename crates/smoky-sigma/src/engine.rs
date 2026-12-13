@@ -348,6 +348,14 @@ impl Engine {
 
     /// Правила, с которыми совпало событие.
     pub fn matching<'a>(&'a self, event: &'a Event) -> impl Iterator<Item = &'a SigmaRule> + 'a {
+        self.matching_indices(event).map(|i| &self.rules[i])
+    }
+
+    /// Индексы совпавших правил в [`Engine::rules`].
+    pub(crate) fn matching_indices<'a>(
+        &'a self,
+        event: &'a Event,
+    ) -> impl Iterator<Item = usize> + 'a {
         let entries = self
             .by_channel
             .get(&event.channel.to_ascii_lowercase())
@@ -359,10 +367,9 @@ impl Engine {
             if *index == last {
                 return None;
             }
-            let rule = &self.rules[*index];
-            if rule.matches_via(source, event) {
+            if self.rules[*index].matches_via(source, event) {
                 last = *index;
-                Some(rule)
+                Some(*index)
             } else {
                 None
             }

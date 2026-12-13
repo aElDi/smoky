@@ -5113,6 +5113,7 @@ dependencies = [
  "sha2 0.10.9",
  "smoky-analysis",
  "smoky-core",
+ "smoky-sigma",
  "sysinfo",
  "windows 0.62.2",
  "winreg 0.55.0",

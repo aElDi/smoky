@@ -9,7 +9,9 @@ pub mod convert;
 mod engine;
 mod event;
 pub mod mapping;
+mod scan;
 
 pub use convert::LogSource;
 pub use engine::{Engine, Level, SigmaRule, SkipReason, Skipped};
 pub use event::Event;
+pub use scan::{ChannelStat, ChannelStatus, Hits, RuleHits, ScanResult, KEEP_EVENTS_PER_RULE};

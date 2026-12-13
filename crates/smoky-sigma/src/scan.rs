@@ -1,0 +1,124 @@
+//! Итог проверки журналов: совпадения по правилам и что удалось прочитать.
+
+use std::collections::BTreeMap;
+
+use serde::Serialize;
+
+use crate::{Engine, Event, SigmaRule};
+
+/// Сколько событий хранить на одно правило: для находки хватит примеров,
+/// а шумное правило не съест память.
+pub const KEEP_EVENTS_PER_RULE: usize = 20;
+
+/// Совпадения одного правила.
+#[derive(Clone, Debug, Default)]
+pub struct RuleHits {
+    /// Всего совпавших событий.
+    pub count: usize,
+    /// Первые [`KEEP_EVENTS_PER_RULE`] из них.
+    pub events: Vec<Event>,
+}
+
+/// Совпадения по индексу правила в [`Engine::rules`].
+#[derive(Clone, Debug, Default)]
+pub struct Hits(BTreeMap<usize, RuleHits>);
+
+impl Hits {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Правила с совпадениями, по порядку загрузки.
+    pub fn iter<'a>(
+        &'a self,
+        engine: &'a Engine,
+    ) -> impl Iterator<Item = (&'a SigmaRule, &'a RuleHits)> + 'a {
+        self.0
+            .iter()
+            .filter_map(|(i, h)| engine.rules().get(*i).map(|r| (r, h)))
+    }
+}
+
+impl Engine {
+    /// Проверить событие всеми правилами его канала и учесть совпадения.
+    /// Возвращает число совпавших правил.
+    pub fn check(&self, event: &Event, hits: &mut Hits) -> usize {
+        let mut n = 0;
+        for index in self.matching_indices(event) {
+            let entry = hits.0.entry(index).or_default();
+            entry.count += 1;
+            if entry.events.len() < KEEP_EVENTS_PER_RULE {
+                entry.events.push(event.clone());
+            }
+            n += 1;
+        }
+        n
+    }
+}
+
+/// Удалось ли прочитать журнал.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case", tag = "kind")]
+pub enum ChannelStatus {
+    /// Прочитан. `truncated` — упёрлись в лимит хотя бы по одному ID
+    /// (взяты самые свежие события).
+    Read { events: usize, truncated: bool },
+    /// Журнала нет на этой машине (например, Sysmon не установлен).
+    Missing,
+    /// Нет прав (Security без администратора).
+    Denied,
+    /// Другая ошибка службы журналов.
+    Error { message: String },
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ChannelStat {
+    pub channel: String,
+    pub status: ChannelStatus,
+}
+
+/// Полный итог проверки.
+#[derive(Clone, Debug, Default)]
+pub struct ScanResult {
+    pub hits: Hits,
+    pub channels: Vec<ChannelStat>,
+    /// Сколько событий прочитано всего.
+    pub events_read: usize,
+    /// За сколько дней читали журналы.
+    pub window_days: u32,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::HashSet;
+
+    #[test]
+    fn check_counts_and_keeps_limited_examples() {
+        let mut engine = Engine::default();
+        engine.add(
+            "r.yml",
+            "title: t\nid: t\nlogsource: {product: windows, service: system}\ndetection:\n  s:\n    EventID: 7045\n  condition: s\nlevel: high\n",
+            &HashSet::new(),
+        );
+        let ev = Event {
+            channel: "System".into(),
+            id: 7045,
+            ..Default::default()
+        };
+        let mut hits = Hits::default();
+        for _ in 0..(KEEP_EVENTS_PER_RULE + 5) {
+            assert_eq!(engine.check(&ev, &mut hits), 1);
+        }
+        let other = Event {
+            channel: "System".into(),
+            id: 7036,
+            ..Default::default()
+        };
+        assert_eq!(engine.check(&other, &mut hits), 0);
+        let (rule, h) = hits.iter(&engine).next().unwrap();
+        assert_eq!(rule.id, "t");
+        assert_eq!(h.count, KEEP_EVENTS_PER_RULE + 5);
+        assert_eq!(h.events.len(), KEEP_EVENTS_PER_RULE);
+    }
+}
