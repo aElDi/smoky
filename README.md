@@ -279,7 +279,7 @@ scoop install smoky/smoky
 
 Scoop installs the portable build: `smoky` in the Start menu, `smoky-cli` in any terminal. Data is kept in `%LOCALAPPDATA%\smoky`, so `scoop update smoky` keeps reports and quarantine. The bucket follows releases on its own.
 
-**Code signing policy:** release builds will be signed through SignPath Foundation, only from GitHub Actions builds of this repository. Who approves releases, what is and isn't signed, and what smoky sends over the network: [CODE_SIGNING.md](CODE_SIGNING.md).
+**Code signing policy:** releases are not signed yet; check downloads against `SHA256SUMS.txt` in the release. When signing arrives, only GitHub Actions builds of this repository will be signed. Who approves releases, what is and isn't signed, and what smoky sends over the network: [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ```powershell
 .\smoky-cli.exe triage                         # check the system
@@ -347,8 +347,8 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 ## 🗺️ Roadmap
 
-- **Code signing** through SignPath Foundation: applied, waiting for the answer. See [CODE_SIGNING.md](CODE_SIGNING.md).
-- **winget** (`winget install smoky`) once releases are signed: an unsigned antivirus-like installer is a hard sell for the winget review, and a signed one doesn't trip SmartScreen.
+- **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
+- **winget** (`winget install smoky`): in progress.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too. Not sure where to start? Open an issue and we'll help.
 
 ## 🙏 Acknowledgements

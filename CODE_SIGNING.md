@@ -1,9 +1,9 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
-
 > [!NOTE]
-> Signing is being set up. Releases published before it is in place, including v0.1.0, are not signed. Once it is active, the release notes say which version is the first signed one.
+> **Releases are not code-signed yet.** We applied to [SignPath Foundation](https://signpath.org), which signs open-source projects for free; it declined for now because the program is for projects that are already widely known, and invited us to apply again later. We will, or use another code signing service. Until then, check a download against `SHA256SUMS.txt` in the same release: `Get-FileHash .\smoky-<version>-setup-x64.exe`. Once signing is active, the release notes say which version is the first signed one.
+
+This policy describes how signing will work and already applies to how releases are built.
 
 ## What is signed
 
@@ -22,7 +22,7 @@ smoky is maintained by one person.
 
 Changes from other people come in as pull requests and are merged only after review by a committer. Changes to build scripts and CI configuration (`.github/workflows/`, `scripts/`, `apps/smoky-ui/src-tauri/`) get the same review, since they decide what ends up in a signed file.
 
-Multi-factor authentication is required for everyone with write access to this repository and for the SignPath account.
+Multi-factor authentication is required for everyone with write access to this repository and for the code signing account.
 
 ## Privacy policy
 
@@ -33,6 +33,7 @@ smoky has no telemetry, no accounts and no background service. It connects to th
 | Action | Where it goes | What is sent |
 |---|---|---|
 | Update YARA rules (`update-rules`, button in the app) | GitHub releases of [YARA Forge](https://github.com/YARAHQ/yara-forge) | a normal download request |
+| Update Sigma rules (`update-sigma`, button in the app) | GitHub releases of [SigmaHQ](https://github.com/SigmaHQ/sigma) | a normal download request |
 | Update the ClamAV database (`update-clamav`, button in the app) | ClamAV mirrors (`database.clamav.net`) via the bundled `freshclam` | a normal download request |
 | Update threat feeds (`update-ioc`) | [abuse.ch](https://abuse.ch) ThreatFox and Feodo Tracker, [LOLDrivers](https://www.loldrivers.io) | a download request; the ThreatFox request includes the user's own abuse.ch key |
 | Hash reputation (off by default, needs the user's own key) | [MalwareBazaar](https://bazaar.abuse.ch) and/or [VirusTotal](https://www.virustotal.com) | SHA-256 hashes of found files only, never the files |
@@ -48,4 +49,4 @@ The privacy policies of these services apply to what they receive. A proxy set i
 
 ## Reporting a problem
 
-If you think a file signed under this policy is malicious or breaks the policy, report it privately as described in [SECURITY.md](SECURITY.md), or to SignPath at support@signpath.io.
+If you think a file signed under this policy is malicious or breaks the policy, report it privately as described in [SECURITY.md](SECURITY.md), or to the certificate's issuer.
