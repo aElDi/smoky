@@ -270,6 +270,15 @@ GitHub Actions при каждом пуше собирает два артефа
 
 В обоих есть ClamAV в `clamav\`; его база скачивается по запросу (см. выше).
 
+### 🍨 Scoop
+
+```powershell
+scoop bucket add smoky https://github.com/digital-bombyx/scoop-bucket
+scoop install smoky/smoky
+```
+
+Scoop ставит портативную сборку: `smoky` в меню Пуск, `smoky-cli` в любом терминале. Данные хранятся в `%LOCALAPPDATA%\smoky`, поэтому `scoop update smoky` сохраняет отчёты и карантин. Bucket сам следит за релизами.
+
 **Code signing policy (политика подписи кода):** релизные сборки будут подписываться через SignPath Foundation и только те, что собраны GitHub Actions из этого репозитория. Кто одобряет релизы, что подписывается, а что нет и что smoky отправляет по сети — в [CODE_SIGNING.md](CODE_SIGNING.md) (на английском).
 
 ```powershell
@@ -335,6 +344,11 @@ pwsh -File .\scripts\build-portable.ps1
 - **Свои задачи планировщика** — в `persistence.task_whitelist`.
 - **Доверенные запускающие приложения** — в `processes.trusted_launchers`.
 - **Правила MITRE** — это данные (`[[mitre]]` с условиями `when`), новые техники добавляются без правки кода.
+
+## 🗺️ Дорожная карта
+
+- **Подпись кода** через SignPath Foundation: заявка подана, ждём ответа. См. [CODE_SIGNING.md](CODE_SIGNING.md).
+- **winget** (`winget install smoky`) — после того как релизы будут подписаны: неподписанный установщик антивирусного типа с трудом проходит проверку winget, а подписанный не пугает SmartScreen.
 
 ## 🙏 Благодарности
 
