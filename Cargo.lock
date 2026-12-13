@@ -5085,7 +5085,9 @@ dependencies = [
  "smoky-scanner",
  "smoky-sigma",
  "thiserror 2.0.21",
+ "walkdir",
  "windows 0.62.2",
+ "winreg 0.55.0",
 ]
 
 [[package]]
@@ -5164,6 +5166,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "chrono",
  "regex",
  "serde",
  "serde_yaml",

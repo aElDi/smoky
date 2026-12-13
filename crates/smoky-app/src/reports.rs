@@ -13,6 +13,8 @@ pub enum Kind {
     Triage,
     /// Проверка файлов.
     FileScan,
+    /// Проверка файлов журналов `.evtx` правилами Sigma.
+    LogScan,
 }
 
 impl Kind {
@@ -20,11 +22,12 @@ impl Kind {
         match self {
             Kind::Triage => "IR_Scan_",
             Kind::FileScan => "File_Scan_",
+            Kind::LogScan => "Log_Scan_",
         }
     }
 
     fn from_dir(name: &str) -> Option<Self> {
-        [Kind::Triage, Kind::FileScan]
+        [Kind::Triage, Kind::FileScan, Kind::LogScan]
             .into_iter()
             .find(|k| name.starts_with(k.prefix()))
     }

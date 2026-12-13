@@ -212,11 +212,11 @@ pub fn tools() -> Value {
         {
             "name": "list_reports",
             "title": "List reports",
-            "description": "Saved reports, newest first: id, kind (triage or file_scan), start time and ALERT/WARN/INFO counts.",
+            "description": "Saved reports, newest first: id, kind (triage, file_scan, or log_scan for .evtx files checked with Sigma rules), start time and ALERT/WARN/INFO counts.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "kind": { "type": "string", "enum": ["triage", "file_scan"], "description": "Only this kind of report" },
+                    "kind": { "type": "string", "enum": ["triage", "file_scan", "log_scan"], "description": "Only this kind of report" },
                     "limit": { "type": "integer", "minimum": 1, "maximum": 200, "default": 20 }
                 },
                 "additionalProperties": false
@@ -351,6 +351,7 @@ impl Server {
                             .to_string()
                     }
                     reports::Kind::FileScan => "No file scan report yet.".to_string(),
+                    reports::Kind::LogScan => "No event log file report yet.".to_string(),
                 })?,
             None => id.to_string(),
         };
@@ -399,6 +400,7 @@ impl Server {
             .filter(|e| match kind {
                 Some("triage") => e.kind == reports::Kind::Triage,
                 Some("file_scan") => e.kind == reports::Kind::FileScan,
+                Some("log_scan") => e.kind == reports::Kind::LogScan,
                 _ => true,
             })
             .take(limit)

@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 anyhow = "1"
 base64 = "0.22"
+chrono.workspace = true
 regex.workspace = true
 serde.workspace = true
 serde_yaml = "0.9"

@@ -1,17 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Activity, ArrowLeft, Check, FileDown, FileSearch, Loader2, Search, Trash2 } from "lucide-react";
+import { Activity, ArrowLeft, Check, FileDown, FileSearch, Loader2, ScrollText, Search, Trash2 } from "lucide-react";
 import { api, counts, errorText, isTrusted, type Report, type ReportEntry } from "../api";
 import { ConfirmDialog, Counts, ErrorLine, FindingList, LinkButton, problemsText } from "../components";
-import { formatDate, useI18n } from "../i18n";
+import { formatDate, reportKindKey, useI18n } from "../i18n";
 import { reportHtml } from "../reportHtml";
 import { useStore } from "../store";
 import { ScanFindings } from "./Scan";
 
 function ReportTitle({ r }: { r: ReportEntry }) {
   const { t, lang } = useI18n();
-  const kind = r.kind === "triage" ? t("reports.triage") : t("reports.fileScan");
+  const kind = t(reportKindKey(r.kind));
   const summary = r.alerts || r.warns ? problemsText({ ALERT: r.alerts, WARN: r.warns }, lang) : t("reports.clean");
   return (
     <>
@@ -107,7 +107,7 @@ export function Reports({ openId }: { openId?: string }) {
   );
 
   if (open) {
-    const title = open.entry.kind === "triage" ? t("reports.triage") : t("reports.fileScan");
+    const title = t(reportKindKey(open.entry.kind));
     const c = counts(open.report.findings);
     return (
       <>
@@ -192,9 +192,9 @@ export function Reports({ openId }: { openId?: string }) {
               />
             </div>
             <div className="filters" role="group">
-              {(["all", "triage", "file_scan"] as const).map((k) => (
+              {(["all", "triage", "file_scan", "log_scan"] as const).map((k) => (
                 <button key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => setKind(k)}>
-                  {k === "all" ? t("reports.all") : k === "triage" ? t("reports.triage") : t("reports.fileScan")}
+                  {k === "all" ? t("reports.all") : t(reportKindKey(k))}
                 </button>
               ))}
             </div>
@@ -208,6 +208,8 @@ export function Reports({ openId }: { openId?: string }) {
                   <button className="item-main" onClick={() => show(r)}>
                     {r.kind === "triage" ? (
                       <Activity size={18} className="muted" aria-hidden />
+                    ) : r.kind === "log_scan" ? (
+                      <ScrollText size={18} className="muted" aria-hidden />
                     ) : (
                       <FileSearch size={18} className="muted" aria-hidden />
                     )}

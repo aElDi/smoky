@@ -97,6 +97,14 @@ const en = {
   "triage.todoAlert": "What to do: open each alert below, it explains what was found and what to do. If you don't recognise a program, scan its file and check it online.",
   "triage.todoWarn": "What to do: look through the warnings below. They are not necessarily threats, but are worth checking.",
   "triage.todoClean": "Nothing to do. Informational entries below are for reference.",
+  "logs.title": "Event logs from another computer",
+  "logs.text": "Check .evtx files with the Sigma rules: logs copied from a computer you are helping, or archived logs of this one. All events of each file are read, without the 7-day window. Administrator rights are not needed.",
+  "logs.files": "Choose .evtx files",
+  "logs.folder": "Choose a folder",
+  "logs.running": "Reading logs…",
+  "logs.step": "File {step} of {total}: {what}",
+  "logs.howto": "How to copy the logs: on that computer, as administrator, run wevtutil epl Security Security.evtx (and the same for System, Microsoft-Windows-PowerShell/Operational and others), or copy them from C:\\Windows\\System32\\winevt\\Logs.",
+  "logs.done": "Saved to Reports.",
 
   "scan.title": "File scan",
   "scan.subtitle": "Pick files or folders, or drop them onto the window.",
@@ -184,6 +192,7 @@ const en = {
   "reports.empty": "No reports yet",
   "reports.triage": "System check",
   "reports.fileScan": "File scan",
+  "reports.logScan": "Event log files",
   "reports.back": "Back to list",
   "reports.search": "Search reports",
   "reports.all": "All",
@@ -218,6 +227,24 @@ const en = {
   "settings.general": "General",
   "settings.online": "Online check",
   "settings.clamav": "ClamAV",
+  "settings.logging": "Windows logging",
+  "settings.loggingHint": "By default Windows doesn't record which programs start or what PowerShell scripts do, so some Sigma rules can't match anything. smoky can turn this logging on; the previous settings are saved and \"Revert\" restores exactly them.",
+  "settings.audit.process_creation": "Process creation auditing (event 4688)",
+  "settings.audit.process_creationHint": "Every program start is written to the Security log.",
+  "settings.audit.process_cmdline": "Command lines in event 4688",
+  "settings.audit.process_cmdlineHint": "With the command line, rules can tell an ordinary start from an attack. Passwords typed on a command line end up in the log too.",
+  "settings.audit.scriptblock": "PowerShell script block logging (event 4104)",
+  "settings.audit.scriptblockHint": "The text of every PowerShell script, even encoded ones. Without it, only blocks PowerShell itself finds suspicious are logged.",
+  "settings.audit.task_audit": "Scheduled task auditing (events 4698, 4699)",
+  "settings.audit.task_auditHint": "Creating and deleting scheduled tasks, for the correlation that catches remote execution through a one-off task.",
+  "settings.auditOn": "On",
+  "settings.auditOff": "Off",
+  "settings.auditUnknown": "Unknown",
+  "settings.auditUnknownHint": "Audit policy can only be read with administrator rights: the system check shows it in the Sigma summary.",
+  "settings.auditApply": "Turn on",
+  "settings.auditRevert": "Revert",
+  "settings.auditApplied": "Turned on by smoky on {date}.",
+  "settings.auditUac": "Windows will ask for administrator rights. The Security log fills up faster: at its default 20 MB it keeps fewer days.",
   "settings.network": "Network",
   "settings.ai": "AI assistant",
   "settings.trusted": "Trusted",
@@ -317,6 +344,8 @@ const en = {
   "err.no_targets": "No files or folders selected.",
   "err.triage_cancelled": "The check was cancelled.",
   "err.uac_cancelled": "Administrator rights were not granted: the check was not started.",
+  "err.audit_uac_cancelled": "Administrator rights were not granted: nothing was changed.",
+  "err.audit_failed": "Couldn't change the logging settings: {0}",
   "err.uac_failed": "Couldn't start the check with administrator rights: {0}",
   "err.triage_no_result": "The check with administrator rights finished without a result.",
   "err.windows_only": "Available on Windows only.",
@@ -333,6 +362,9 @@ const en = {
   "err.busy_clamav": "The ClamAV database is already being downloaded.",
   "err.bad_proxy": "Invalid proxy: {0}",
   "err.no_bundled_clamav": "This copy of smoky has no built-in ClamAV.",
+  "err.busy_logs": "Event log files are already being checked.",
+  "err.no_evtx": "No .evtx files among the selected files and folders.",
+  "err.sigma_missing": "Sigma rules are not downloaded: download them on the Overview page.",
 };
 
 type Key = keyof typeof en;
@@ -429,6 +461,14 @@ const ru: Record<Key, string> = {
   "triage.todoAlert": "Что делать: раскройте каждую тревогу ниже, там сказано, что найдено и что делать. Если не узнаёте программу, проверьте её файл и хэш онлайн.",
   "triage.todoWarn": "Что делать: просмотрите предупреждения ниже. Это не обязательно угрозы, но их стоит проверить.",
   "triage.todoClean": "Ничего делать не нужно. Информационные записи ниже — для справки.",
+  "logs.title": "Журналы с другого компьютера",
+  "logs.text": "Проверить файлы .evtx правилами Sigma: журналы, скопированные с компьютера, которому вы помогаете, или архивные журналы этого. Читаются все события файла, без окна в 7 дней. Права администратора не нужны.",
+  "logs.files": "Выбрать файлы .evtx",
+  "logs.folder": "Выбрать папку",
+  "logs.running": "Читаю журналы…",
+  "logs.step": "Файл {step} из {total}: {what}",
+  "logs.howto": "Как скопировать журналы: на том компьютере от администратора выполните wevtutil epl Security Security.evtx (и так же для System, Microsoft-Windows-PowerShell/Operational и других) или скопируйте их из C:\\Windows\\System32\\winevt\\Logs.",
+  "logs.done": "Сохранено в «Отчётах».",
 
   "scan.title": "Проверка файлов",
   "scan.subtitle": "Выберите файлы или папки либо перетащите их в окно.",
@@ -516,6 +556,7 @@ const ru: Record<Key, string> = {
   "reports.empty": "Отчётов пока нет",
   "reports.triage": "Проверка системы",
   "reports.fileScan": "Проверка файлов",
+  "reports.logScan": "Файлы журналов",
   "reports.back": "К списку",
   "reports.search": "Поиск по отчётам",
   "reports.all": "Все",
@@ -550,6 +591,24 @@ const ru: Record<Key, string> = {
   "settings.general": "Общие",
   "settings.online": "Онлайн-проверка",
   "settings.clamav": "ClamAV",
+  "settings.logging": "Журналирование Windows",
+  "settings.loggingHint": "По умолчанию Windows не записывает, какие программы запускаются и что делают скрипты PowerShell, поэтому часть правил Sigma ничего не может найти. smoky может включить это журналирование; прежние настройки сохраняются, и «Вернуть как было» восстанавливает именно их.",
+  "settings.audit.process_creation": "Аудит запуска процессов (событие 4688)",
+  "settings.audit.process_creationHint": "Каждый запуск программы записывается в журнал Security.",
+  "settings.audit.process_cmdline": "Командная строка в событии 4688",
+  "settings.audit.process_cmdlineHint": "По командной строке правила отличают обычный запуск от атаки. Пароли, набранные в командной строке, тоже попадут в журнал.",
+  "settings.audit.scriptblock": "Журналирование блоков скриптов PowerShell (событие 4104)",
+  "settings.audit.scriptblockHint": "Текст каждого скрипта PowerShell, даже закодированного. Без этого пишутся только блоки, которые PowerShell сам счёл подозрительными.",
+  "settings.audit.task_audit": "Аудит заданий планировщика (события 4698, 4699)",
+  "settings.audit.task_auditHint": "Создание и удаление заданий — для корреляции, которая ловит удалённый запуск через одноразовое задание.",
+  "settings.auditOn": "Включено",
+  "settings.auditOff": "Выключено",
+  "settings.auditUnknown": "Неизвестно",
+  "settings.auditUnknownHint": "Политику аудита можно прочитать только с правами администратора: проверка системы показывает её в сводке Sigma.",
+  "settings.auditApply": "Включить",
+  "settings.auditRevert": "Вернуть как было",
+  "settings.auditApplied": "Включено smoky {date}.",
+  "settings.auditUac": "Windows спросит права администратора. Журнал Security будет заполняться быстрее: при стандартных 20 МБ он хранит меньше дней.",
   "settings.network": "Сеть",
   "settings.ai": "ИИ-ассистент",
   "settings.trusted": "Доверенное",
@@ -649,6 +708,8 @@ const ru: Record<Key, string> = {
   "err.no_targets": "Не выбрано ни одного файла или папки.",
   "err.triage_cancelled": "Проверка отменена.",
   "err.uac_cancelled": "Права администратора не выданы: проверка не запущена.",
+  "err.audit_uac_cancelled": "Права администратора не выданы: ничего не изменено.",
+  "err.audit_failed": "Не удалось изменить настройки журналирования: {0}",
   "err.uac_failed": "Не удалось запустить проверку с правами администратора: {0}",
   "err.triage_no_result": "Проверка с правами администратора завершилась без результата.",
   "err.windows_only": "Доступно только в Windows.",
@@ -665,6 +726,9 @@ const ru: Record<Key, string> = {
   "err.busy_clamav": "База ClamAV уже скачивается.",
   "err.bad_proxy": "Неверный прокси: {0}",
   "err.no_bundled_clamav": "В этой копии smoky нет встроенного ClamAV.",
+  "err.busy_logs": "Файлы журналов уже проверяются.",
+  "err.no_evtx": "Среди выбранных файлов и папок нет файлов .evtx.",
+  "err.sigma_missing": "Правила Sigma не скачаны: скачайте их на странице «Обзор».",
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { en, ru };
@@ -895,8 +959,8 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
   "Event Logs (Sigma)": {
     ru: "Журналы событий (Sigma)",
     what: [
-      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. It shows what already happened, even if the program has since cleaned up after itself.",
-      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Это след того, что уже произошло, даже если программа за собой подчистила.",
+      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. Some findings are correlations: not one event but a combination over time, such as many failed logons followed by a successful one; their details list each time window with its events. It shows what already happened, even if the program has since cleaned up after itself.",
+      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Часть находок — корреляции: не одно событие, а их сочетание во времени, например серия неудачных входов, а за ней удачный; в подробностях — каждое такое окно времени с событиями. Это след того, что уже произошло, даже если программа за собой подчистила.",
     ],
     todo: [
       "Read the rule's description and false positives, then the events: which program, when, with what command line. If it was you (an admin tool, a VPN driver, a script you ran), mark it as trusted. If not, scan the program's file and check its hash online.",
@@ -1080,6 +1144,11 @@ export function formatDate(iso: string | null | undefined, lang: Lang): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Название вида отчёта. */
+export function reportKindKey(kind: string): Key {
+  return kind === "triage" ? "reports.triage" : kind === "file_scan" ? "reports.fileScan" : "reports.logScan";
 }
 
 /** Только дата, без времени. */

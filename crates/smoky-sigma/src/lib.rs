@@ -6,12 +6,14 @@
 //! - [`Engine`] — загруженный пакет правил: план чтения журналов и проверка событий.
 
 pub mod convert;
+pub mod correlate;
 mod engine;
 mod event;
 pub mod mapping;
 mod scan;
 
 pub use convert::LogSource;
+pub use correlate::{Correlation, CorrelationHits, CorrelationMatch};
 pub use engine::{Engine, Level, SigmaRule, SkipReason, Skipped};
 pub use event::Event;
 pub use scan::{

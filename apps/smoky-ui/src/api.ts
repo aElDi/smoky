@@ -52,6 +52,9 @@ export interface DbInfo {
   stale: boolean;
 }
 
+/** Триаж системы, проверка файлов, файлы журналов `.evtx`. */
+export type ReportKind = "triage" | "file_scan" | "log_scan";
+
 export interface RunResult {
   report: Report;
   report_id: string;
@@ -76,7 +79,7 @@ export interface QuarantineEntry {
 
 export interface ReportEntry {
   id: string;
-  kind: "triage" | "file_scan";
+  kind: ReportKind;
   path: string;
   started: string;
   targets: string[];
@@ -126,6 +129,9 @@ export const api = {
   updateRules: (pkg: string) => invoke<DbInfo>("update_rules", { package: pkg }),
   runTriage: (noBaseline = false) => invoke<RunResult>("run_triage", { noBaseline }),
   cancelTriage: () => invoke<void>("cancel_triage"),
+  /** Файлы .evtx и папки с ними — правилами Sigma. */
+  scanEventLogs: (paths: string[]) => invoke<RunResult>("scan_event_logs", { paths }),
+  cancelLogScan: () => invoke<void>("cancel_log_scan"),
   scanPaths: (paths: string[], quarantine: boolean) =>
     invoke<ScanResult>("scan_paths", { paths, quarantine }),
   cancelScan: () => invoke<void>("cancel_scan"),
@@ -145,6 +151,10 @@ export const api = {
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   /** Проверить новую версию: force — по кнопке, иначе раз в сутки, если не отключено. */
   updateCheck: (force: boolean) => invoke<UpdateStatus>("update_check", { force }),
+  /** Журналирование Windows, нужное правилам Sigma. */
+  auditStatus: () => invoke<AuditStatus>("audit_status"),
+  auditApply: () => invoke<AuditStatus>("audit_apply"),
+  auditRevert: () => invoke<AuditStatus>("audit_revert"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),
   mcpConnect: () => invoke<void>("mcp_connect"),
   mcpDisconnect: () => invoke<void>("mcp_disconnect"),
@@ -163,6 +173,16 @@ export const api = {
 };
 
 export type KeyService = "malwarebazaar" | "virustotal";
+
+export type AuditKey = "process_creation" | "process_cmdline" | "scriptblock" | "task_audit";
+
+export interface AuditStatus {
+  /** enabled: null — без прав администратора не узнать. */
+  items: { key: AuditKey; enabled: boolean | null }[];
+  /** smoky включал настройки и может вернуть их как было. */
+  can_revert: boolean;
+  applied: string | null;
+}
 
 /** Ключ в окно не приходит: только задан ли он и его последние 4 символа. */
 export interface KeyStatus {
@@ -326,6 +346,8 @@ export interface ShellStatus {
 export const on = {
   triageProgress: (f: (p: TriageProgress) => void): Promise<UnlistenFn> =>
     listen<TriageProgress>("triage-progress", (e) => f(e.payload)),
+  logsProgress: (f: (p: TriageProgress) => void): Promise<UnlistenFn> =>
+    listen<TriageProgress>("logs-progress", (e) => f(e.payload)),
   scanProgress: (f: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("scan-progress", (e) => f(e.payload)),
   updateLog: (f: (line: string) => void): Promise<UnlistenFn> =>

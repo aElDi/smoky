@@ -86,6 +86,19 @@ enum Command {
         #[arg(long)]
         no_cache: bool,
     },
+    /// Проверить файлы журналов .evtx (например, с другого компьютера)
+    /// правилами Sigma
+    Logs {
+        /// Файлы .evtx и папки с ними
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Каталог для результатов (по умолчанию scans\ в каталоге данных)
+        #[arg(long)]
+        out_dir: Option<PathBuf>,
+        /// Свой файл правил (для исключений Sigma skip_ids)
+        #[arg(long)]
+        rules: Option<PathBuf>,
+    },
     /// MCP-сервер по stdio: ИИ-ассистент (Claude Desktop, Claude Code)
     /// читает отчёты и карантин, проверяет файлы. Ничего не удаляет.
     Mcp,
@@ -219,6 +232,54 @@ fn triage(
             .map_or("нет доступа".to_string(), |e| e.len().to_string())
     );
 
+    let report = &res.report;
+    println!();
+    for f in &report.findings {
+        out.finding(f);
+    }
+    println!();
+    println!("{}", out.paint("1;32", "===== Scan completed ====="));
+    println!("JSON report    : {}", res.report_path.display());
+    println!(
+        "Total findings : {}  (ALERTS: {}  WARNS: {})",
+        report.findings.len(),
+        report.count(Severity::Alert),
+        report.count(Severity::Warn)
+    );
+    Ok(report.exit_code())
+}
+
+fn logs(
+    out: &Out,
+    paths: Vec<PathBuf>,
+    out_dir: Option<PathBuf>,
+    rules: Option<PathBuf>,
+) -> Result<i32, String> {
+    println!(
+        "{}",
+        out.paint(
+            "1;35",
+            &format!(
+                "===== smoky v{} — event log files =====",
+                smoky_core::VERSION
+            )
+        )
+    );
+    let opts = smoky_app::LogScanOptions {
+        rules,
+        out_dir,
+        cancel: None,
+    };
+    let res = smoky_app::scan_event_logs(&paths, &opts, &mut |i, n, file| {
+        println!("{}", out.paint("36", &format!("[{i}/{n}] {file}")));
+    })
+    .map_err(|e| match e.to_string().as_str() {
+        "@no_evtx" => "среди путей нет файлов .evtx".to_string(),
+        "@sigma_missing" => {
+            "правила Sigma не скачаны — скачайте: smoky-cli update-sigma".to_string()
+        }
+        other => other.to_string(),
+    })?;
     let report = &res.report;
     println!();
     for f in &report.findings {
@@ -582,6 +643,17 @@ fn main() -> ExitCode {
                 }
             }
         }
+        Command::Logs {
+            paths,
+            out_dir,
+            rules,
+        } => match logs(&out, paths, out_dir, rules) {
+            Ok(code) => ExitCode::from(code as u8),
+            Err(e) => {
+                eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));
+                ExitCode::from(3)
+            }
+        },
         Command::UpdateRules { package, db_dir } => match update_rules(&out, &package, db_dir) {
             Ok(()) => {
                 // Индикаторы abuse.ch — заодно; их сбой не портит обновление базы

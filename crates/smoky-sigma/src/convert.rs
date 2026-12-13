@@ -43,6 +43,9 @@ struct Header {
     pub falsepositives: Option<Vec<String>>,
     #[serde(default)]
     pub id: Option<String>,
+    /// Имя правила, по которому на него ссылаются корреляции.
+    #[serde(default)]
+    pub name: Option<String>,
     #[serde(default)]
     pub logsource: Option<LogSource>,
     #[serde(default)]
@@ -93,6 +96,9 @@ impl Sigma {
         }
         if let Some(id) = header.id {
             tau.insert("id".into(), id.into());
+        }
+        if let Some(name) = header.name {
+            tau.insert("name".into(), name.into());
         }
         if let Some(logsource) = header.logsource {
             tau.insert("logsource".into(), serde_yaml::to_value(logsource).ok()?);

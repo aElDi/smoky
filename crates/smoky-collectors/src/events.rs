@@ -163,24 +163,53 @@ fn query_each(
     cancelled: &dyn Fn() -> bool,
     f: &mut dyn FnMut(&str),
 ) -> Result<(usize, bool), QueryError> {
+    query_source(channel, false, xpath, limit, cancelled, f)
+}
+
+/// Как [`query_each`], но `source` — журнал (`file: false`) или путь к
+/// файлу `.evtx` (`file: true`).
+#[cfg(windows)]
+fn query_source(
+    source: &str,
+    file: bool,
+    xpath: &str,
+    limit: usize,
+    cancelled: &dyn Fn() -> bool,
+    f: &mut dyn FnMut(&str),
+) -> Result<(usize, bool), QueryError> {
     use windows::core::{HRESULT, HSTRING};
-    use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, ERROR_EVT_CHANNEL_NOT_FOUND};
+    use windows::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_EVT_CHANNEL_NOT_FOUND, ERROR_FILE_NOT_FOUND,
+        ERROR_PATH_NOT_FOUND,
+    };
     use windows::Win32::System::EventLog::{
-        EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryReverseDirection, EvtRender,
-        EvtRenderEventXml, EVT_HANDLE,
+        EvtClose, EvtNext, EvtQuery, EvtQueryChannelPath, EvtQueryFilePath,
+        EvtQueryReverseDirection, EvtRender, EvtRenderEventXml, EVT_HANDLE,
     };
 
+    let kind = if file {
+        EvtQueryFilePath.0
+    } else {
+        EvtQueryChannelPath.0
+    };
     let mut count = 0usize;
     unsafe {
         let q = EvtQuery(
             None,
-            &HSTRING::from(channel),
+            &HSTRING::from(source),
             &HSTRING::from(xpath),
-            EvtQueryChannelPath.0 | EvtQueryReverseDirection.0,
+            kind | EvtQueryReverseDirection.0,
         )
         .map_err(|e| {
             let code = e.code();
-            if code == HRESULT::from_win32(ERROR_EVT_CHANNEL_NOT_FOUND.0) {
+            if [
+                ERROR_EVT_CHANNEL_NOT_FOUND,
+                ERROR_FILE_NOT_FOUND,
+                ERROR_PATH_NOT_FOUND,
+            ]
+            .iter()
+            .any(|c| code == HRESULT::from_win32(c.0))
+            {
                 QueryError::Missing
             } else if code == HRESULT::from_win32(ERROR_ACCESS_DENIED.0) {
                 QueryError::Denied
@@ -378,6 +407,73 @@ pub fn sigma_scan(
     }
     result.logging = logging_config();
     Some(result)
+}
+
+/// Предел событий из одного файла `.evtx`: самые свежие. Журнал Security
+/// по умолчанию 20 МБ — это десятки тысяч событий; архивные бывают больше.
+pub const EVTX_MAX_EVENTS: usize = 1_000_000;
+
+/// Проверить правилами файлы `.evtx` целиком (например, скопированные с
+/// другого компьютера). `progress(номер файла, всего, имя)`. `None` —
+/// проверку отменили.
+#[cfg(windows)]
+pub fn sigma_scan_files(
+    engine: &smoky_sigma::Engine,
+    files: &[std::path::PathBuf],
+    cancelled: &dyn Fn() -> bool,
+    progress: &mut dyn FnMut(usize, usize, &str),
+) -> Option<smoky_sigma::ScanResult> {
+    use smoky_sigma::{ChannelStat, ChannelStatus, ScanResult};
+
+    let mut result = ScanResult::default();
+    for (i, path) in files.iter().enumerate() {
+        let name = path.display().to_string();
+        progress(i + 1, files.len(), &name);
+        if cancelled() {
+            return None;
+        }
+        let computers = &mut result.computers;
+        let hits = &mut result.hits;
+        let outcome = query_source(&name, true, "*", EVTX_MAX_EVENTS, cancelled, &mut |xml| {
+            if let Some(event) = parse_sigma_event(xml) {
+                if !event.computer.is_empty() && !computers.contains(&event.computer) {
+                    computers.insert(event.computer.clone());
+                }
+                engine.check(&event, hits);
+            }
+        });
+        if cancelled() {
+            return None;
+        }
+        let status = match outcome {
+            Ok((events, truncated)) => {
+                result.events_read += events;
+                ChannelStatus::Read { events, truncated }
+            }
+            Err(QueryError::Missing) => ChannelStatus::Missing,
+            Err(QueryError::Denied) => ChannelStatus::Denied,
+            Err(QueryError::Other(message)) => ChannelStatus::Error { message },
+        };
+        result.channels.push(ChannelStat {
+            channel: name.clone(),
+            status,
+        });
+        result.files.push(name);
+    }
+    Some(result)
+}
+
+#[cfg(not(windows))]
+pub fn sigma_scan_files(
+    _engine: &smoky_sigma::Engine,
+    files: &[std::path::PathBuf],
+    _cancelled: &dyn Fn() -> bool,
+    _progress: &mut dyn FnMut(usize, usize, &str),
+) -> Option<smoky_sigma::ScanResult> {
+    Some(smoky_sigma::ScanResult {
+        files: files.iter().map(|p| p.display().to_string()).collect(),
+        ..Default::default()
+    })
 }
 
 /// Политики журналирования, от которых зависит покрытие правил Sigma.

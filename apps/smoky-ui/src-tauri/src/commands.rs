@@ -26,6 +26,8 @@ pub struct State {
     clamav_busy: AtomicBool,
     clamav_cancel: Mutex<Option<Arc<AtomicBool>>>,
     sigma_busy: AtomicBool,
+    logs_busy: AtomicBool,
+    logs_cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -234,6 +236,54 @@ pub async fn run_triage(
 #[tauri::command]
 pub fn cancel_triage(state: tauri::State<'_, State>) {
     if let Ok(guard) = state.triage_cancel.lock() {
+        if let Some(c) = guard.as_ref() {
+            c.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+/// Проверить файлы `.evtx` (и папки с ними) правилами Sigma. Ход —
+/// событиями `logs-progress`: номер файла, всего, путь.
+#[tauri::command]
+pub async fn scan_event_logs(
+    app: AppHandle,
+    state: tauri::State<'_, State>,
+    paths: Vec<String>,
+) -> Res<RunResult> {
+    let _busy = Busy::take(&state.logs_busy, "logs")?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    *state.logs_cancel.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let result = blocking(move || {
+        let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
+        let opts = smoky_app::LogScanOptions {
+            cancel: Some(cancel),
+            ..Default::default()
+        };
+        let res = smoky_app::scan_event_logs(&paths, &opts, &mut |step, total, what| {
+            let _ = app.emit(
+                "logs-progress",
+                TriageProgress {
+                    step,
+                    total,
+                    what: what.to_string(),
+                },
+            );
+        })
+        .map_err(|e| e.to_string())?;
+        Ok(RunResult {
+            report_id: report_id(&res.report_path),
+            report_path: res.report_path.display().to_string(),
+            report: res.report,
+        })
+    })
+    .await;
+    *state.logs_cancel.lock().map_err(|e| e.to_string())? = None;
+    result
+}
+
+#[tauri::command]
+pub fn cancel_log_scan(state: tauri::State<'_, State>) {
+    if let Ok(guard) = state.logs_cancel.lock() {
         if let Some(c) = guard.as_ref() {
             c.store(true, Ordering::Relaxed);
         }
@@ -707,6 +757,32 @@ pub fn update_status() -> smoky_app::app_update::UpdateStatus {
 #[tauri::command]
 pub async fn update_check(force: bool) -> Res<smoky_app::app_update::UpdateStatus> {
     blocking(move || Ok(smoky_app::app_update::check(force))).await
+}
+
+/// Что из журналирования Windows включено (для правил Sigma).
+#[tauri::command]
+pub async fn audit_status() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| Ok(smoky_app::audit::status())).await
+}
+
+/// Включить журналирование для правил Sigma (через UAC, если нет прав).
+#[tauri::command]
+pub async fn audit_apply() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| {
+        crate::elevated::run_audit("apply")?;
+        Ok(smoky_app::audit::status())
+    })
+    .await
+}
+
+/// Вернуть журналирование как было до «Включить».
+#[tauri::command]
+pub async fn audit_revert() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| {
+        crate::elevated::run_audit("revert")?;
+        Ok(smoky_app::audit::status())
+    })
+    .await
 }
 
 /// Флаг запуска MCP-сервера: `smoky.exe --mcp`.

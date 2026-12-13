@@ -1,0 +1,371 @@
+# Встроенные правила smoky: корреляции Sigma (спецификация Sigma
+# Correlation Rules) и базовые правила, на которые они ссылаются.
+# Базовые правила находок сами не дают: только в составе корреляций.
+# Лицензия — как у smoky (GPL-3.0, см. NOTICE).
+
+title: Failed network logon
+name: smoky_failed_network_logon
+id: 92a29558-e6a8-4f1f-b3c0-4a0e849a8a3b
+status: stable
+description: A network or Remote Desktop logon failed (wrong user name or password).
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4625
+        LogonType:
+            - '3'
+            - '10'
+    filter_local:
+        IpAddress:
+            - '-'
+            - ''
+            - '127.0.0.1'
+            - '::1'
+    condition: selection and not filter_local
+level: informational
+---
+title: Successful network logon
+name: smoky_successful_network_logon
+id: 037fec27-4fd4-4ce0-98ce-d299188fcce1
+status: stable
+description: A network or Remote Desktop logon succeeded.
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4624
+        LogonType:
+            - '3'
+            - '10'
+    filter_local:
+        IpAddress:
+            - '-'
+            - ''
+            - '127.0.0.1'
+            - '::1'
+    condition: selection and not filter_local
+level: informational
+---
+title: User account created
+name: smoky_user_created
+id: 56fc5de6-5731-4a77-a039-2bef75378657
+status: stable
+description: A local user account was created.
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4720
+    condition: selection
+level: informational
+---
+title: User account deleted
+name: smoky_user_deleted
+id: 6e61ad1a-a9a2-4eaf-92a5-502e3978afa7
+status: stable
+description: A local user account was deleted.
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4726
+    condition: selection
+level: informational
+---
+title: Member added to the Administrators group
+name: smoky_admin_group_member_added
+id: 0203cdfc-aae1-4c04-8eb8-9daa65295a2c
+status: stable
+description: An account was added to the local Administrators group (S-1-5-32-544).
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4732
+        TargetSid: 'S-1-5-32-544'
+    condition: selection
+level: informational
+---
+title: Service installed
+name: smoky_service_installed
+id: 698a6d6d-093a-4afb-ab1b-15301fef4baf
+status: stable
+description: A new service was installed.
+author: smoky
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        EventID: 7045
+    condition: selection
+level: informational
+---
+title: Security log cleared
+name: smoky_security_log_cleared
+id: b8bd1414-8e52-414a-8385-5806dd9a8536
+status: stable
+description: The Security event log was cleared.
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 1102
+    condition: selection
+level: informational
+---
+title: Defender detected a threat
+name: smoky_defender_threat_detected
+id: 0c56ad7a-4118-4499-8d18-637d1ef81aab
+status: stable
+description: Microsoft Defender detected malware or a potentially unwanted program.
+author: smoky
+logsource:
+    product: windows
+    service: windefend
+detection:
+    selection:
+        EventID: 1116
+    condition: selection
+level: informational
+---
+title: Defender real-time protection turned off
+name: smoky_defender_rtp_disabled
+id: 40600f64-f1f0-4bf9-8c7b-e3df24e4ea4b
+status: stable
+description: Microsoft Defender real-time protection was turned off.
+author: smoky
+logsource:
+    product: windows
+    service: windefend
+detection:
+    selection:
+        EventID: 5001
+    condition: selection
+level: informational
+---
+title: Scheduled task created
+name: smoky_task_created
+id: 4029307c-6978-4648-95e7-24ff34add558
+status: stable
+description: A scheduled task was created (needs auditing of Other Object Access Events).
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4698
+    condition: selection
+level: informational
+---
+title: Scheduled task deleted
+name: smoky_task_deleted
+id: 5baaf65e-3670-4f27-bfc4-c26d749118a5
+status: stable
+description: A scheduled task was deleted (needs auditing of Other Object Access Events).
+author: smoky
+logsource:
+    product: windows
+    service: security
+detection:
+    selection:
+        EventID: 4699
+    condition: selection
+level: informational
+---
+title: Many failed logons from one address
+name: smoky_logon_burst
+id: 1cf58253-7949-4bbd-bd03-58bb8197e0bc
+status: stable
+description: Twenty or more failed network or Remote Desktop logons from one address within ten minutes. Typical of password guessing against an exposed RDP or SMB port.
+author: smoky
+tags:
+    - attack.credential-access
+    - attack.t1110.001
+correlation:
+    type: event_count
+    rules:
+        - smoky_failed_network_logon
+    group-by:
+        - IpAddress
+    timespan: 10m
+    condition:
+        gte: 20
+falsepositives:
+    - A program or a mapped drive retrying with a saved password that was changed
+level: high
+---
+title: Password guessing followed by a successful logon
+name: smoky_bruteforce_success
+id: e4460ec6-8f5d-405e-a735-846fbed48347
+status: stable
+description: A burst of failed logons from an address, then a successful network or Remote Desktop logon from the same address within an hour. The password was probably guessed.
+author: smoky
+tags:
+    - attack.credential-access
+    - attack.initial-access
+    - attack.t1110.001
+    - attack.t1078
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_logon_burst
+        - smoky_successful_network_logon
+    group-by:
+        - IpAddress
+    timespan: 1h
+falsepositives:
+    - The owner mistyping the password many times, then getting it right
+level: critical
+---
+title: Password spraying from one address
+name: smoky_password_spray
+id: 65a1d546-77df-45f4-80d5-e295b03c90f5
+status: stable
+description: Failed logons for ten or more different user names from one address within thirty minutes.
+author: smoky
+tags:
+    - attack.credential-access
+    - attack.t1110.003
+correlation:
+    type: value_count
+    rules:
+        - smoky_failed_network_logon
+    group-by:
+        - IpAddress
+    timespan: 30m
+    condition:
+        gte: 10
+        field: TargetUserName
+falsepositives:
+    - A vulnerability scanner run by the network's administrator
+level: high
+---
+title: New account added to Administrators
+name: smoky_new_admin_account
+id: a00c9916-c9b5-4e78-b13f-700efd00c490
+status: stable
+description: A user account was created and added to the local Administrators group within an hour. Malware and intruders create such accounts to come back later.
+author: smoky
+tags:
+    - attack.persistence
+    - attack.privilege-escalation
+    - attack.t1136.001
+    - attack.t1098
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_user_created
+        - smoky_admin_group_member_added
+    aliases:
+        user:
+            smoky_user_created: TargetSid
+            smoky_admin_group_member_added: MemberSid
+    group-by:
+        - user
+    timespan: 1h
+falsepositives:
+    - The owner creating a second administrator account on purpose
+level: high
+---
+title: Short-lived user account
+name: smoky_short_lived_account
+id: 8c2770f2-d83e-496c-b035-0709b9e9893e
+status: stable
+description: A user account was created and deleted again within an hour, which hides that it was ever used.
+author: smoky
+tags:
+    - attack.persistence
+    - attack.defense-evasion
+    - attack.t1136.001
+    - attack.t1070
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_user_created
+        - smoky_user_deleted
+    aliases:
+        user:
+            smoky_user_created: TargetSid
+            smoky_user_deleted: TargetSid
+    group-by:
+        - user
+    timespan: 1h
+falsepositives:
+    - Testing account creation
+level: high
+---
+title: Service installed, then the Security log cleared
+name: smoky_service_then_log_clear
+id: 82a14b10-962a-4d17-8035-af6e4e39d28d
+status: stable
+description: A new service was installed and the Security log was cleared within an hour. Intruders install a tool as a service and then wipe the traces.
+author: smoky
+tags:
+    - attack.persistence
+    - attack.defense-evasion
+    - attack.t1543.003
+    - attack.t1070.001
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_service_installed
+        - smoky_security_log_cleared
+    timespan: 1h
+falsepositives:
+    - An administrator installing software and clearing the log on purpose
+level: critical
+---
+title: Defender detection, then real-time protection turned off
+name: smoky_detection_then_defender_off
+id: 0e7ffffe-983b-40f0-8962-1168b1e67a19
+status: stable
+description: Defender detected a threat and real-time protection was turned off within thirty minutes. Malware that has administrator rights does this to keep running.
+author: smoky
+tags:
+    - attack.defense-evasion
+    - attack.t1562.001
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_defender_threat_detected
+        - smoky_defender_rtp_disabled
+    timespan: 30m
+falsepositives:
+    - The owner turning protection off to run a program Defender blocks
+level: high
+---
+title: Scheduled task created and deleted within minutes
+name: smoky_task_created_deleted
+id: 890bba9b-7a16-42e9-9437-7cfa2ded8410
+status: stable
+description: A scheduled task was created and deleted again within ten minutes. Remote execution tools such as Impacket atexec run a command this way and clean up after it.
+author: smoky
+tags:
+    - attack.execution
+    - attack.t1053.005
+correlation:
+    type: temporal_ordered
+    rules:
+        - smoky_task_created
+        - smoky_task_deleted
+    group-by:
+        - TaskName
+    timespan: 10m
+falsepositives:
+    - Installers and updaters that use a one-off task
+level: high

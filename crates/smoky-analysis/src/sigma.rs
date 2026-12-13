@@ -11,7 +11,10 @@ use std::collections::BTreeMap;
 use serde::Serialize;
 use serde_json::{json, Value};
 use smoky_core::{Finding, Severity};
-use smoky_sigma::{ChannelStatus, Engine, Event, Level, ScanResult, SigmaRule, SkipReason};
+use smoky_sigma::{
+    ChannelStatus, Correlation, CorrelationHits, Engine, Event, Level, ScanResult, SigmaRule,
+    SkipReason,
+};
 
 pub const CAT: &str = "Event Logs (Sigma)";
 
@@ -87,7 +90,7 @@ fn rule_finding(rule: &SigmaRule, count: usize, events: &[Event], window_days: u
         "description": rule.description,
         "falsepositives": rule.falsepositives,
         "references": rule.references,
-        "license": "Detection Rule License 1.1 (SigmaHQ)",
+        "license": rule_license(&rule.file),
         "matches": count,
         "window_days": window_days,
         "first_seen": events.last().map(|e| e.time.clone()),
@@ -99,9 +102,64 @@ fn rule_finding(rule: &SigmaRule, count: usize, events: &[Event], window_days: u
         .with_data(data)
 }
 
+/// Встроенная корреляция smoky или правило из пакета.
+fn rule_license(file: &str) -> &'static str {
+    if file.starts_with("smoky/") {
+        "GPL-3.0 (smoky)"
+    } else {
+        "Detection Rule License 1.1 (SigmaHQ)"
+    }
+}
+
+fn correlation_finding(corr: &Correlation, hits: &CorrelationHits) -> Finding {
+    let matches: Vec<Value> = hits
+        .matches
+        .iter()
+        .rev()
+        .map(|m| {
+            let mut events: Vec<&Event> = m.events.iter().collect();
+            events.sort_by(|a, b| b.time.cmp(&a.time));
+            json!({
+                "start": m.start,
+                "end": m.end,
+                "group": m.group,
+                "count": m.count,
+                "events": events.iter().map(|e| event_json(e)).collect::<Vec<_>>(),
+            })
+        })
+        .collect();
+    let data = json!({
+        "rule_id": corr.id,
+        "rule_file": corr.file,
+        "correlation": corr.kind,
+        "rules": corr.rules,
+        "group_by": corr.group_by,
+        "timespan_secs": corr.timespan_secs,
+        "condition": corr.condition,
+        "level": corr.level,
+        "status": corr.status,
+        "authors": corr.authors,
+        "description": corr.description,
+        "falsepositives": corr.falsepositives,
+        "references": corr.references,
+        "license": rule_license(&corr.file),
+        "matches": hits.total,
+        "first_seen": hits.matches.first().map(|m| m.start.clone()),
+        "last_seen": hits.matches.last().map(|m| m.end.clone()),
+        "windows": matches,
+    });
+    Finding::new(CAT, severity(corr.level), corr.title.clone())
+        .with_mitre(mitre(&corr.tags))
+        .with_data(data)
+}
+
 /// Чего журналы этой машины не пишут: тогда часть правил не может сработать.
 fn gaps(result: &ScanResult) -> Vec<&'static str> {
     let mut out = Vec::new();
+    // Файлы с другой машины: её настройки журналирования неизвестны
+    if !result.files.is_empty() {
+        return out;
+    }
     let sysmon = matches!(
         result.channel(smoky_sigma::mapping::SYSMON),
         Some(ChannelStatus::Read { .. })
@@ -145,19 +203,45 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
         .iter()
         .filter(|c| matches!(c.status, ChannelStatus::Read { .. }))
         .count();
-    let mut msg = format!(
-        "Checked {} events from {read} event logs over {} days with {} Sigma rules (SigmaHQ {} {}): {}",
-        result.events_read,
-        result.window_days,
-        engine.rules().len(),
-        package.name,
-        package.tag,
-        match matched {
-            0 => "no matches".to_owned(),
-            1 => "1 rule matched".to_owned(),
-            n => format!("{n} rules matched"),
+    let verdict = match matched {
+        0 => "no matches".to_owned(),
+        1 => "1 rule matched".to_owned(),
+        n => format!("{n} rules matched"),
+    };
+    let mut msg = if result.files.is_empty() {
+        format!(
+            "Checked {} events from {read} event logs over {} days with {} Sigma rules{} (SigmaHQ {} {}): {verdict}",
+            result.events_read,
+            result.window_days,
+            engine.rules().len(),
+            correlations_note(engine),
+            package.name,
+            package.tag,
+        )
+    } else {
+        let mut m = format!(
+            "Checked {} events from {read} of {} .evtx files with {} Sigma rules{} (SigmaHQ {} {}): {verdict}",
+            result.events_read,
+            result.files.len(),
+            engine.rules().len(),
+            correlations_note(engine),
+            package.name,
+            package.tag,
+        );
+        if !result.computers.is_empty() {
+            let names: Vec<&str> = result
+                .computers
+                .iter()
+                .map(String::as_str)
+                .take(5)
+                .collect();
+            m.push_str(&format!("; computers: {}", names.join(", ")));
+            if result.computers.len() > 5 {
+                m.push_str(&format!(" and {} more", result.computers.len() - 5));
+            }
         }
-    );
+        m
+    };
     if matches!(
         result.channel(smoky_sigma::mapping::SECURITY),
         Some(ChannelStatus::Denied)
@@ -168,6 +252,7 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
     if !gaps.is_empty() {
         msg.push_str("; not logged: ");
         msg.push_str(&gaps.join(", "));
+        msg.push_str(" (the app turns this on in Settings → Windows logging)");
     }
     Finding::new(CAT, Severity::Info, msg).with_data(json!({
         "package": package,
@@ -178,7 +263,17 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
         "channels": result.channels,
         "logging": result.logging,
         "not_logged": gaps,
+        "files": result.files,
+        "computers": result.computers,
     }))
+}
+
+fn correlations_note(engine: &Engine) -> String {
+    match engine.correlations().len() {
+        0 => String::new(),
+        1 => " and 1 correlation".to_owned(),
+        n => format!(" and {n} correlations"),
+    }
 }
 
 /// Находки по итогу проверки журналов.
@@ -188,6 +283,14 @@ pub fn findings(engine: &Engine, result: &ScanResult, package: &Package) -> Vec<
         .iter(engine)
         .map(|(rule, hits)| rule_finding(rule, hits.count, &hits.events, result.window_days))
         .collect();
+    out.extend(
+        engine
+            .correlations()
+            .iter()
+            .zip(engine.correlate(&result.hits))
+            .filter(|(_, h)| h.total > 0)
+            .map(|(c, h)| correlation_finding(c, &h)),
+    );
     out.push(summary(engine, result, package, out.len()));
     out
 }
@@ -335,6 +438,72 @@ level: critical
         let f = findings(&engine, &result, &pkg());
         assert!(
             f[1].message.contains("command lines in event 4688"),
+            "{}",
+            f[1].message
+        );
+    }
+
+    #[test]
+    fn evtx_files_summary() {
+        let (engine, mut result) = setup();
+        result.files = vec![
+            r"D:\logs\System.evtx".into(),
+            r"D:\logs\Security.evtx".into(),
+        ];
+        result.channels = vec![ChannelStat {
+            channel: r"D:\logs\System.evtx".into(),
+            status: ChannelStatus::Read {
+                events: 2,
+                truncated: false,
+            },
+        }];
+        result.computers.insert("VICTIM-PC".into());
+        let f = findings(&engine, &result, &pkg());
+        let s = &f[1].message;
+        assert!(s.contains("from 1 of 2 .evtx files"), "{s}");
+        assert!(s.contains("computers: VICTIM-PC"), "{s}");
+        // Настройки журналирования этой машины к чужим файлам не относятся.
+        assert!(!s.contains("not logged"), "{s}");
+        assert!(!s.contains("over 7 days"), "{s}");
+    }
+
+    #[test]
+    fn correlation_becomes_finding() {
+        let mut engine = Engine::default();
+        engine.add_builtin(&HashSet::new());
+        let mut hits = Hits::default();
+        for (t, id) in [
+            ("2026-12-01T10:00:00Z", 7045),
+            ("2026-12-01T10:20:00Z", 1102),
+        ] {
+            let e = Event {
+                channel: if id == 7045 { "System" } else { "Security" }.into(),
+                id,
+                time: t.into(),
+                ..Default::default()
+            };
+            engine.check(&e, &mut hits);
+        }
+        let result = ScanResult {
+            hits,
+            window_days: 7,
+            ..Default::default()
+        };
+        let f = findings(&engine, &result, &pkg());
+        // Находка корреляции и сводка; базовые правила отдельно не видны
+        assert_eq!(f.len(), 2, "{f:?}");
+        let c = &f[0];
+        assert_eq!(c.severity, Severity::Alert);
+        assert_eq!(
+            c.message,
+            "Service installed, then the Security log cleared"
+        );
+        assert_eq!(c.data["correlation"], "temporal_ordered");
+        assert_eq!(c.data["license"], "GPL-3.0 (smoky)");
+        assert_eq!(c.data["matches"], 1);
+        assert_eq!(c.data["windows"][0]["events"].as_array().unwrap().len(), 2);
+        assert!(
+            f[1].message.contains("and 8 correlations"),
             "{}",
             f[1].message
         );
