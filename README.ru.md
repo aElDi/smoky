@@ -20,7 +20,6 @@
 ![ClamAV](https://img.shields.io/badge/ClamAV-optional-b0179c?style=flat&labelColor=0a0508)
 ![Sigma](https://img.shields.io/badge/Sigma-SigmaHQ-b0179c?style=flat&labelColor=0a0508)
 ![License](https://img.shields.io/badge/license-GPL--3.0-e0103a?style=flat&labelColor=0a0508)
-[![Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-d97757?style=flat&labelColor=0a0508)](https://claude.com/claude-code)
 
 </div>
 
