@@ -265,6 +265,8 @@ GitHub Actions при каждом пуше собирает два артефа
 
 В обоих есть ClamAV в `clamav\`; его база скачивается по запросу (см. выше).
 
+**Code signing policy (политика подписи кода):** релизные сборки будут подписываться через SignPath Foundation и только те, что собраны GitHub Actions из этого репозитория. Кто одобряет релизы, что подписывается, а что нет и что smoky отправляет по сети — в [CODE_SIGNING.md](CODE_SIGNING.md) (на английском).
+
 ```powershell
 .\smoky-cli.exe triage                         # проверить систему
 .\smoky-cli.exe update-rules                   # скачать базу YARA Forge (core)
