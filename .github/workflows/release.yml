@@ -18,6 +18,8 @@ on:
 
 permissions:
   contents: write
+  # Перезапуск деплоя сайта (pages.yml), чтобы обновилась версия
+  actions: write
 
 concurrency:
   group: release-${{ github.event.release.tag_name || inputs.tag }}
@@ -72,3 +74,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload $env:TAG (Get-ChildItem release-assets -File).FullName --clobber --repo "${{ github.repository }}"
+
+      # Сайт берёт версию из последнего релиза при деплое. Запускаем его на
+      # main: окружение github-pages не пускает деплой с тега.
+      - name: Обновление версии на сайте
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run pages.yml --ref main --repo "${{ github.repository }}"

@@ -2,6 +2,8 @@ name: Site
 
 # Publishes site/ to GitHub Pages.
 # One-time setup: Settings → Pages → Source: GitHub Actions.
+# The version badge is taken from the latest release on every deploy;
+# release.yml starts this workflow after uploading a release.
 
 on:
   push:
@@ -26,6 +28,19 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      - name: Version from the latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .tag_name || true)
+          # Only a plain tag goes into the HTML; otherwise keep what is there
+          if [[ "$tag" =~ ^v[0-9]+(\.[0-9]+)*(-[0-9A-Za-z.]+)?$ ]]; then
+            sed -i -E "s|<span class=\"ver\">[^<]*</span>|<span class=\"ver\">$tag</span>|" site/index.html
+            echo "Version: $tag"
+          else
+            echo "::warning::No usable latest release tag ('$tag'), version badge left as is"
+          fi
+          grep -o '<span class="ver">[^<]*</span>' site/index.html
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
