@@ -253,6 +253,7 @@ smoky has a built-in [MCP](https://modelcontextprotocol.io) server, so you can a
   (`smoky-cli.exe mcp` works too).
 - **Tools:** `status`, `list_reports`, `get_report` (filter by severity, category, text), `get_finding` (full details), `list_quarantine`, `scan_files`, `lookup_hashes`.
 - **Read-only by design:** the assistant can't delete, restore, quarantine or change rules. Triage isn't available either: it needs administrator rights, run it in the app.
+- **Findings are untrusted data:** file names, command lines and registry values are written by whatever is on the machine, including malware, so a planted string could try to talk to the assistant (prompt injection). The server tells the assistant to treat them as evidence only, marks every result as untrusted, shows hidden and text-direction characters as `[U+XXXX]` and cuts very long strings.
 - **Privacy:** what the assistant reads goes to the AI provider. Findings contain command lines, paths and user names.
 - Only for the desktop app: the claude.ai website and the phone app can't reach a local server, and your reports shouldn't be exposed to the internet.
 
