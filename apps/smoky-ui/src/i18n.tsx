@@ -775,6 +775,17 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
     what: ["Paths and processes Defender doesn't scan.", "Пути и процессы, которые Defender не проверяет."],
     todo: ["Remove exclusions you didn't add yourself.", "Удалите исключения, которые вы не добавляли сами."],
   },
+  "Defender Allowed Threats": {
+    ru: "Разрешённые угрозы Defender",
+    what: [
+      "Defender is told to allow these threats: not one file, but anything it detects under these names. The \"Allow on device\" button does this, and so can malware with administrator rights.",
+      "Defender настроен разрешать эти угрозы: не один файл, а всё, что он опознает под этими именами. Так делает кнопка «Разрешить на устройстве», и так же может сделать вредонос с правами администратора.",
+    ],
+    todo: [
+      "Windows Security → Virus & threat protection → Allowed threats → \"Don't allow\" for each one. If you need a tool Defender flags, exclude its folder instead.",
+      "«Безопасность Windows» → «Защита от вирусов и угроз» → «Разрешённые угрозы» → «Не разрешать» для каждой. Если нужен инструмент, на который ругается Defender, лучше исключите его папку.",
+    ],
+  },
   Firewall: {
     ru: "Брандмауэр",
     what: ["Windows Firewall is off or allows too much.", "Брандмауэр Windows отключён или пропускает лишнее."],

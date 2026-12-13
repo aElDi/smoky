@@ -236,6 +236,19 @@ impl DefenderExclusions {
     }
 }
 
+/// Угроза, для которой Defender настроен «разрешать»
+/// (`ThreatIDDefaultAction` = 6). Так ведёт себя кнопка «Разрешить на
+/// устройстве», и так же это делает вредонос с правами администратора.
+/// Разрешается не файл, а всё, что Defender опознает этой угрозой.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct DefenderAllowedThreat {
+    pub id: String,
+    /// Имя из `MSFT_MpThreat`, пусто, если Defender его не отдал.
+    pub name: String,
+    /// `local` — настройка Defender, `policy` — групповая политика.
+    pub source: String,
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct RdpInfo {
     pub enabled: bool,
@@ -264,6 +277,9 @@ pub struct DefenseConfig {
     pub defender: Option<DefenderStatus>,
     /// `None` — исключения не прочитать (нет прав или нет Defender).
     pub exclusions: Option<DefenderExclusions>,
+    /// Разрешённые угрозы. Раздел реестра читается и без прав.
+    #[serde(default)]
+    pub allowed_threats: Vec<DefenderAllowedThreat>,
     pub rdp: Option<RdpInfo>,
     /// Члены группы локальных администраторов (`DOMAIN\name`).
     pub local_admins: Vec<String>,

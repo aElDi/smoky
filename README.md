@@ -77,14 +77,14 @@ It doesn't sit in the background: run it when you want to check the system or a 
 
 ### 🛡️ System protection
 
-- **Defender:** real-time protection, tamper protection, signature age, exclusions. If a third-party antivirus is registered in Security Center, Defender being off isn't flagged.
+- **Defender:** real-time protection, tamper protection, signature age, exclusions, allowed threats ("Allow on device" lets through everything detected under that name; for malware names it is an ALERT). If a third-party antivirus is registered in Security Center, Defender being off isn't flagged.
 - **Event logs, last 24 hours:** password brute force, new user accounts, security log cleared, summary of key events.
 - **Event logs with Sigma rules, last 7 days:** the Windows event logs (Security, System, PowerShell, Defender, Task Scheduler, Sysmon if installed and more) are checked against the [SigmaHQ](https://github.com/SigmaHQ/sigma) Core package, about 1,100 high and critical rules. This catches what already happened even if the program cleaned up after itself: encoded PowerShell, hacktool services, cleared logs, Defender detections. Critical rules are ALERT, high are WARN; each finding names the rule, its authors and known false positives, with up to 20 events. Download the rules with `update-sigma` or the button on the Overview page; the converter comes from [Chainsaw](https://github.com/WithSecureLabs/chainsaw). Without Sysmon, process rules use event 4688, which Windows doesn't record by default: the summary finding says what your logs don't record. Set the window and turn off noisy rules in `[sigma]` of the rules file; `--no-sigma` skips the step.
 - **Configuration:** RDP and NLA, members of the Administrators group, the built-in Administrator, Windows Firewall profiles (aware of third-party firewalls) and inbound-allow rules for programs in Temp, Downloads and AppData.
 
 ### 🕰️ What changed since last time
 
-Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening ports, IFEO, Defender exclusions, administrators, firewall. The next run shows what was added and removed; new persistence entries are WARN. Turn off with `--no-baseline`.
+Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening ports, IFEO, Defender exclusions and allowed threats, administrators, firewall. The next run shows what was added and removed; new persistence entries are WARN. Turn off with `--no-baseline`.
 
 ### 🧾 File integrity (FIM)
 
@@ -242,7 +242,7 @@ smoky doesn't compete with Defender, it fills in what Defender doesn't show. Kee
 | What changed since last time | ✅ new autoruns, services, tasks, ports, admins, exclusions | ❌ |
 | Process memory | YARA over executable memory during triage | ✅ continuous behavior and memory monitoring |
 | Hash reputation | opt-in, your own key, only the hash is sent | automatic, may upload samples to Microsoft |
-| Checks Defender itself | ✅ exclusions, tamper protection, real-time state, signature age | ❌ |
+| Checks Defender itself | ✅ exclusions, allowed threats, tamper protection, real-time state, signature age | ❌ |
 | Portable | ✅ runs from a USB stick, no install | built into Windows |
 | Open source | ✅ GPL-3.0, rules are data | ❌ |
 | Load when idle | none, nothing runs in the background | always running |

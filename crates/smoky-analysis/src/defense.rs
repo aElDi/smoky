@@ -260,7 +260,54 @@ pub fn defender(
             "Cannot read Defender preferences",
         )),
     }
+
+    if !d.allowed_threats.is_empty() {
+        let label = |t: &smoky_core::snapshot::DefenderAllowedThreat| {
+            if t.name.is_empty() {
+                format!("threat ID {}", t.id)
+            } else {
+                t.name.clone()
+            }
+        };
+        let malware = d
+            .allowed_threats
+            .iter()
+            .any(|t| is_malware_threat_name(&t.name));
+        let names: Vec<String> = d.allowed_threats.iter().map(label).collect();
+        out.push(
+            Finding::new(
+                "Defender Allowed Threats",
+                if malware {
+                    Severity::Alert
+                } else {
+                    Severity::Warn
+                },
+                format!(
+                    "Defender is set to allow {} threat(s): {} — any file detected as these runs unhindered",
+                    names.len(),
+                    names.join(", ")
+                ),
+            )
+            .with_mitre(mitre(&["T1562.001"]))
+            .with_data(&d.allowed_threats),
+        );
+    }
     out
+}
+
+/// Имя угрозы Defender (`Тип:Платформа/Семейство`) называет вредонос, а не
+/// инструмент или нежелательную программу. Пустое имя — неизвестно.
+fn is_malware_threat_name(name: &str) -> bool {
+    let Some((kind, _)) = name.split_once(':') else {
+        return false;
+    };
+    let kind = kind.to_ascii_lowercase();
+    kind.starts_with("trojan")
+        || [
+            "pws", "backdoor", "ransom", "worm", "virus", "exploit", "rootkit", "spyware", "ddos",
+            "dialer", "spammer",
+        ]
+        .contains(&kind.as_str())
 }
 
 fn event_description(id: u32) -> &'static str {
@@ -697,6 +744,44 @@ mod tests {
         let f = defender(&s, &r, &NoFiles);
         assert_eq!(f.len(), 2);
         assert!(f.iter().all(|f| f.severity == Severity::Warn));
+    }
+
+    #[test]
+    fn allowed_threats() {
+        use smoky_core::snapshot::DefenderAllowedThreat;
+        let t = |id: &str, name: &str| DefenderAllowedThreat {
+            id: id.into(),
+            name: name.into(),
+            source: "local".into(),
+        };
+        let mut s = SystemSnapshot::default();
+        s.defense.defender = Some(healthy_defender());
+        let cat = |f: &[Finding]| {
+            f.iter()
+                .find(|f| f.category == "Defender Allowed Threats")
+                .map(|f| (f.severity, f.message.clone()))
+        };
+        assert!(cat(&defender(&s, &rules(), &NoFiles)).is_none());
+
+        // Инструмент и угроза без имени — WARN
+        s.defense.allowed_threats = vec![t("1", "HackTool:Win32/Mimikatz"), t("2", "")];
+        let (sev, msg) = cat(&defender(&s, &rules(), &NoFiles)).unwrap();
+        assert_eq!(sev, Severity::Warn);
+        assert!(msg.contains("allow 2 threat(s)") && msg.contains("threat ID 2"));
+
+        // Похититель паролей — ALERT
+        s.defense
+            .allowed_threats
+            .push(t("2147772078", "PWS:MSIL/RedLine.GG!MTB"));
+        assert_eq!(
+            cat(&defender(&s, &rules(), &NoFiles)).unwrap().0,
+            Severity::Alert
+        );
+
+        assert!(is_malware_threat_name("Trojan:Win32/Artoelo.B"));
+        assert!(is_malware_threat_name("TrojanDownloader:PowerShell/X"));
+        assert!(!is_malware_threat_name("PUA:Win32/Presenoker"));
+        assert!(!is_malware_threat_name("Trojan"));
     }
 
     #[test]

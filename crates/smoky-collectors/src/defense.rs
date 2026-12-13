@@ -49,8 +49,8 @@ mod imp {
     use super::*;
     use serde::Deserialize;
     use smoky_core::snapshot::{
-        DefenderExclusions, DefenderStatus, FirewallProfile, RdpInfo, WmiBinding, WmiConsumer,
-        WmiFilter,
+        DefenderAllowedThreat, DefenderExclusions, DefenderStatus, FirewallProfile, RdpInfo,
+        WmiBinding, WmiConsumer, WmiFilter,
     };
     use winreg::enums::HKEY_LOCAL_MACHINE;
     use winreg::RegKey;
@@ -220,6 +220,81 @@ mod imp {
             processes,
             extensions,
         })
+    }
+
+    /// Угрозы с действием «разрешить» (6) из настроек Defender и из
+    /// групповой политики. В настройках значения — DWORD, в политике —
+    /// строки. Имена берём из `MSFT_MpThreat`, если Defender их отдаёт.
+    fn defender_allowed_threats() -> Vec<DefenderAllowedThreat> {
+        const ALLOW: u32 = 6;
+        let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+        let mut out: Vec<DefenderAllowedThreat> = Vec::new();
+        for (path, source) in [
+            (
+                r"SOFTWARE\Microsoft\Windows Defender\Threats\ThreatIDDefaultAction",
+                "local",
+            ),
+            (
+                r"SOFTWARE\Policies\Microsoft\Windows Defender\Threats\ThreatIdDefaultAction",
+                "policy",
+            ),
+        ] {
+            let Ok(key) = hklm.open_subkey(path) else {
+                continue;
+            };
+            for id in key.enum_values().flatten().map(|(name, _)| name) {
+                let action = key.get_value::<u32, _>(&id).ok().or_else(|| {
+                    key.get_value::<String, _>(&id)
+                        .ok()
+                        .and_then(|s| s.trim().parse().ok())
+                });
+                if action == Some(ALLOW) {
+                    out.push(DefenderAllowedThreat {
+                        id,
+                        name: String::new(),
+                        source: source.into(),
+                    });
+                }
+            }
+        }
+        if out.is_empty() {
+            return out;
+        }
+
+        // ThreatID — uint64, WMI отдаёт его строкой или числом
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Id {
+            Num(u64),
+            Text(String),
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "PascalCase")]
+        struct Row {
+            #[serde(rename = "ThreatID")]
+            threat_id: Option<Id>,
+            threat_name: Option<String>,
+        }
+        let names: std::collections::HashMap<String, String> = wmi_query::<Row>(
+            DEFENDER_NS,
+            "SELECT ThreatID, ThreatName FROM MSFT_MpThreat",
+        )
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| {
+            let id = match r.threat_id? {
+                Id::Num(n) => n.to_string(),
+                Id::Text(s) => s,
+            };
+            Some((id, r.threat_name?))
+        })
+        .collect();
+        for t in &mut out {
+            if let Some(n) = names.get(&t.id) {
+                t.name = n.clone();
+            }
+        }
+        out
     }
 
     fn security_center(class: &str) -> Vec<String> {
@@ -484,6 +559,7 @@ mod imp {
         DefenseConfig {
             defender: defender_status(),
             exclusions: defender_exclusions(),
+            allowed_threats: defender_allowed_threats(),
             rdp: rdp(),
             local_admins: local_admins(),
             builtin_admin_enabled: builtin_admin_enabled(),
