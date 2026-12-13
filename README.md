@@ -349,6 +349,7 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 - **Code signing** through SignPath Foundation: applied, waiting for the answer. See [CODE_SIGNING.md](CODE_SIGNING.md).
 - **winget** (`winget install smoky`) once releases are signed: an unsigned antivirus-like installer is a hard sell for the winget review, and a signed one doesn't trip SmartScreen.
+- **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too. Not sure where to start? Open an issue and we'll help.
 
 ## 🙏 Acknowledgements
 
