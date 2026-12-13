@@ -178,13 +178,15 @@ flowchart LR
     subgraph core["Rust crates"]
         APP["smoky-app<br/>triage, scan, settings, data dir,<br/>MCP server"]
         COL["smoky-collectors<br/>processes, autoruns, services, logs,<br/>Defender, firewall, drivers, browsers,<br/>USB drives, process memory, FIM hashes"]
-        ANA["smoky-analysis<br/>heuristics, MITRE rules, IOC match,<br/>baseline diff, file integrity, coverage"]
+        ANA["smoky-analysis<br/>heuristics, MITRE rules, IOC match,<br/>baseline diff, file integrity, coverage,<br/>Sigma findings"]
+        SIG["smoky-sigma<br/>Sigma to tau converter,<br/>log source mapping, rule engine"]
         SCN["smoky-scanner<br/>YARA-X, built-in ClamAV signatures,<br/>PE, script and archive heuristics,<br/>clean-file cache, quarantine,<br/>memory scan, reputation, IOC feeds"]
         CORE["smoky-core<br/>findings, report model,<br/>.lnk and MotW parsing, secret masking"]
     end
 
-    DATA[("Data folder<br/>scans, baseline.json, fim.json,<br/>signatures, ioc, scan cache,<br/>quarantine, settings.json")]
+    DATA[("Data folder<br/>scans, baseline.json, fim.json,<br/>signatures, sigma, ioc, scan cache,<br/>quarantine, settings.json")]
     FORGE(["YARA Forge<br/>GitHub releases"])
+    SIGHQ(["SigmaHQ Core rules<br/>GitHub releases"])
     REP(["MalwareBazaar / VirusTotal<br/>opt-in, hash only"])
     CLAM(["ClamAV: clamd + freshclam<br/>bundled, optional second engine"])
     MIRR(["ClamAV mirrors<br/>database.clamav.net"])
@@ -203,8 +205,11 @@ flowchart LR
     COL --> CORE
     ANA --> CORE
     SCN --> CORE
+    COL --> SIG
+    ANA --> SIG
     APP <--> DATA
     SCN -- "update-rules" --> FORGE
+    SCN -- "update-sigma" --> SIGHQ
     SCN -. "SHA-256" .-> REP
     SCN -. "files over INSTREAM,<br/>127.0.0.1" .-> CLAM
     CLAM -. "freshclam" .-> MIRR
@@ -212,9 +217,10 @@ flowchart LR
 ```
 
 - **smoky-core:** shared types: findings, severity, the report; parsing of `.lnk` shortcuts and Mark of the Web, masking of secrets in command lines.
-- **smoky-collectors:** reads the system through the Windows API, WMI and the registry. Also kernel drivers, browser extensions in every profile and removable drives. Collects facts, doesn't judge.
-- **smoky-analysis:** turns facts into findings: heuristics, MITRE rules from `rules/default.toml`, matching against offline IOC lists (ThreatFox, Feodo Tracker, LOLDrivers), the diff against the previous run, file integrity, the coverage report.
-- **smoky-scanner:** YARA-X, the encoded signature database and its updates, PE, script, shortcut and archive heuristics, the cache of clean files, quarantine, memory scan, hash reputation, IOC feed updates, ClamAV (a built-in signature engine for fast mode, `clamd` otherwise, `freshclam` for its database). All downloads go through the proxy from Settings, if one is set.
+- **smoky-collectors:** reads the system through the Windows API, WMI and the registry. Also kernel drivers, browser extensions in every profile and removable drives, and the event log events the Sigma rules ask for. Collects facts, doesn't judge.
+- **smoky-analysis:** turns facts into findings: heuristics, MITRE rules from `rules/default.toml`, matching against offline IOC lists (ThreatFox, Feodo Tracker, LOLDrivers), the diff against the previous run, file integrity, the coverage report, findings from matched Sigma rules.
+- **smoky-sigma:** Sigma rules for event logs: converts SigmaHQ YAML to tau-engine rules (adapted from Chainsaw), maps log sources to Windows logs, event IDs and field names, and matches events. Doesn't touch the system, so it is tested on any OS.
+- **smoky-scanner:** YARA-X, the encoded signature database and its updates, PE, script, shortcut and archive heuristics, the cache of clean files, quarantine, memory scan, hash reputation, IOC feed and Sigma rule updates, ClamAV (a built-in signature engine for fast mode, `clamd` otherwise, `freshclam` for its database). All downloads go through the proxy from Settings, if one is set.
 - **smoky-app:** glues it together for all front ends: triage and scan pipelines, progress, the data folder, settings, the MCP server.
 
 The UI and the CLI are thin: all the logic is in the crates, so both behave the same.
@@ -286,6 +292,7 @@ Scoop installs the portable build: `smoky` in the Start menu, `smoky-cli` in any
 .\smoky-cli.exe triage                         # check the system
 .\smoky-cli.exe update-rules                   # download the YARA Forge database (core)
 .\smoky-cli.exe update-ioc                     # download C2 lists (ThreatFox, Feodo Tracker) and LOLDrivers
+.\smoky-cli.exe update-sigma                   # download SigmaHQ Core rules for event logs
 .\smoky-cli.exe update-clamav                  # download or update the ClamAV database
 .\smoky-cli.exe scan C:\Users\me\Downloads      # scan a folder
 .\smoky-cli.exe scan D:\file.exe --quarantine  # and isolate what's found
@@ -296,7 +303,7 @@ Scoop installs the portable build: `smoky` in the Start menu, `smoky-cli` in any
 
 ### 📁 Where data lives
 
-Reports, `baseline.json`, the signature database and quarantine are kept in:
+Reports, `baseline.json`, the signature database, Sigma rules and quarantine are kept in:
 
 - the folder next to the exe, if there is a `portable` file next to it (the portable build has one, so it works from a USB stick);
 - `%LOCALAPPDATA%\smoky` otherwise;
@@ -327,8 +334,9 @@ Analysis doesn't depend on Windows, so tests also run on Linux (`cargo test --wo
 |---|---|
 | `crates/smoky-core` | Types: finding, report, rules, system snapshot; entropy, `.lnk` and Mark of the Web parsing, secret masking |
 | `crates/smoky-collectors` | Windows data collection: processes, network, registry, tasks, signatures, DNS, logs, drivers, browsers, USB drives |
-| `crates/smoky-analysis` | Snapshot analysis: process scoring, persistence checks, threat intel, coverage, MITRE ATT&CK |
-| `crates/smoky-scanner` | File scanner: YARA-X, signature databases, PE/script/archive heuristics, clean-file cache, quarantine, ClamAV (built-in engine and clamd), IOC feeds |
+| `crates/smoky-analysis` | Snapshot analysis: process scoring, persistence checks, threat intel, coverage, MITRE ATT&CK, Sigma findings |
+| `crates/smoky-sigma` | Sigma rules: converter to tau-engine, log source mapping, matching events |
+| `crates/smoky-scanner` | File scanner: YARA-X, signature databases, PE/script/archive heuristics, clean-file cache, quarantine, ClamAV (built-in engine and clamd), IOC feeds, Sigma rule updates |
 | `crates/smoky-app` | Shared logic of the CLI and the app: triage, scan, reports, data paths, settings, MCP server |
 | `apps/smoky-cli` | Command line |
 | `apps/smoky-ui` | Desktop app: Tauri 2 + React |
