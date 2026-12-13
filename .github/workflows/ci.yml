@@ -1,12 +1,40 @@
 name: CI
 
+# Только когда меняется то, что влияет на сборку: правки README, CHANGELOG,
+# docs/ и site/ CI не запускают. Вручную — Actions → CI → Run workflow.
 on:
   push:
     branches: [main]
+    paths: # тот же список, что у pull_request ниже
+      - "apps/**"
+      - "crates/**"
+      - "rules/**"
+      - "scripts/**"
+      - "assets/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
   pull_request:
+    paths:
+      - "apps/**"
+      - "crates/**"
+      - "rules/**"
+      - "scripts/**"
+      - "assets/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/ci.yml"
+  workflow_dispatch:
 
 permissions:
   contents: read
+
+# Новый push в ту же ветку или PR отменяет недоделанный прогон
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
