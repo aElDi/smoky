@@ -102,6 +102,10 @@ fn rule_finding(rule: &SigmaRule, count: usize, events: &[Event], window_days: u
 /// Чего журналы этой машины не пишут: тогда часть правил не может сработать.
 fn gaps(result: &ScanResult) -> Vec<&'static str> {
     let mut out = Vec::new();
+    // Файлы с другой машины: её настройки журналирования неизвестны
+    if !result.files.is_empty() {
+        return out;
+    }
     let sysmon = matches!(
         result.channel(smoky_sigma::mapping::SYSMON),
         Some(ChannelStatus::Read { .. })
@@ -145,19 +149,43 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
         .iter()
         .filter(|c| matches!(c.status, ChannelStatus::Read { .. }))
         .count();
-    let mut msg = format!(
-        "Checked {} events from {read} event logs over {} days with {} Sigma rules (SigmaHQ {} {}): {}",
-        result.events_read,
-        result.window_days,
-        engine.rules().len(),
-        package.name,
-        package.tag,
-        match matched {
-            0 => "no matches".to_owned(),
-            1 => "1 rule matched".to_owned(),
-            n => format!("{n} rules matched"),
+    let verdict = match matched {
+        0 => "no matches".to_owned(),
+        1 => "1 rule matched".to_owned(),
+        n => format!("{n} rules matched"),
+    };
+    let mut msg = if result.files.is_empty() {
+        format!(
+            "Checked {} events from {read} event logs over {} days with {} Sigma rules (SigmaHQ {} {}): {verdict}",
+            result.events_read,
+            result.window_days,
+            engine.rules().len(),
+            package.name,
+            package.tag,
+        )
+    } else {
+        let mut m = format!(
+            "Checked {} events from {read} of {} .evtx files with {} Sigma rules (SigmaHQ {} {}): {verdict}",
+            result.events_read,
+            result.files.len(),
+            engine.rules().len(),
+            package.name,
+            package.tag,
+        );
+        if !result.computers.is_empty() {
+            let names: Vec<&str> = result
+                .computers
+                .iter()
+                .map(String::as_str)
+                .take(5)
+                .collect();
+            m.push_str(&format!("; computers: {}", names.join(", ")));
+            if result.computers.len() > 5 {
+                m.push_str(&format!(" and {} more", result.computers.len() - 5));
+            }
         }
-    );
+        m
+    };
     if matches!(
         result.channel(smoky_sigma::mapping::SECURITY),
         Some(ChannelStatus::Denied)
@@ -178,6 +206,8 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
         "channels": result.channels,
         "logging": result.logging,
         "not_logged": gaps,
+        "files": result.files,
+        "computers": result.computers,
     }))
 }
 
@@ -338,6 +368,30 @@ level: critical
             "{}",
             f[1].message
         );
+    }
+
+    #[test]
+    fn evtx_files_summary() {
+        let (engine, mut result) = setup();
+        result.files = vec![
+            r"D:\logs\System.evtx".into(),
+            r"D:\logs\Security.evtx".into(),
+        ];
+        result.channels = vec![ChannelStat {
+            channel: r"D:\logs\System.evtx".into(),
+            status: ChannelStatus::Read {
+                events: 2,
+                truncated: false,
+            },
+        }];
+        result.computers.insert("VICTIM-PC".into());
+        let f = findings(&engine, &result, &pkg());
+        let s = &f[1].message;
+        assert!(s.contains("from 1 of 2 .evtx files"), "{s}");
+        assert!(s.contains("computers: VICTIM-PC"), "{s}");
+        // Настройки журналирования этой машины к чужим файлам не относятся.
+        assert!(!s.contains("not logged"), "{s}");
+        assert!(!s.contains("over 7 days"), "{s}");
     }
 
     #[test]

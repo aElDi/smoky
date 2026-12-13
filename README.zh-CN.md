@@ -98,6 +98,7 @@
 - **Defender：** 实时防护、篡改防护、病毒库时效、排除项、允许的威胁（"在设备上允许"会放行以该名称检测到的所有文件；恶意软件名称为 ALERT）。如果安全中心里注册了第三方杀毒软件，Defender 关闭不会被标记。
 - **事件日志，最近 24 小时：** 密码暴力破解、新建用户账户、安全日志被清除、关键事件汇总。
 - **用 Sigma 规则检查事件日志，最近 7 天：** 用 [SigmaHQ](https://github.com/SigmaHQ/sigma) Core 规则包（约 1100 条 high 和 critical 级规则）检查 Windows 事件日志（Security、System、PowerShell、Defender、任务计划程序、已安装时的 Sysmon 等）。即使程序事后清理了自己，也能发现已经发生过的事：编码的 PowerShell、黑客工具服务、被清除的日志、Defender 的检测记录。critical 规则为 ALERT，high 为 WARN；每条发现都会给出规则、作者和已知误报，并附最多 20 个事件。用 `update-sigma` 或概览页上的按钮下载规则；转换器来自 [Chainsaw](https://github.com/WithSecureLabs/chainsaw)。没有 Sysmon 时，进程类规则使用事件 4688，而 Windows 默认不记录它：汇总发现会说明你的日志缺少哪些记录。在规则文件的 `[sigma]` 中设置时间窗口并关闭吵闹的规则；`--no-sigma` 跳过这一步。
+- **来自另一台计算机的事件日志文件：** 同样的规则也能检查 `.evtx` 文件，例如从你正在帮助的计算机上复制来的日志（在那台计算机上以管理员身份运行 `wevtutil epl Security Security.evtx`，或复制 `C:\Windows\System32\winevt\Logs`），或本机的归档日志。读取每个文件中的全部事件，不受 7 天窗口限制，也不需要管理员权限。应用中："系统检查" → "来自另一台计算机的事件日志"；命令行：`smoky-cli logs <文件和文件夹>`。结果保存在 `scans\Log_Scan_<日期_时间>\scan.json`。
 - **配置：** RDP 和 NLA、Administrators 组成员、内置 Administrator、Windows 防火墙配置文件（能识别第三方防火墙），以及为 Temp、Downloads 和 AppData 中的程序放行入站连接的规则。
 
 ### 🕰️ 与上次相比的变化
@@ -313,6 +314,7 @@ Scoop 安装的是便携版：开始菜单中的 `smoky`，任何终端中都可
 .\smoky-cli.exe update-rules                   # 下载 YARA Forge 签名库（core）
 .\smoky-cli.exe update-ioc                     # 下载 C2 列表（ThreatFox、Feodo Tracker）和 LOLDrivers
 .\smoky-cli.exe update-sigma                   # 下载用于事件日志的 SigmaHQ Core 规则
+.\smoky-cli.exe logs D:\case\Logs               # 用 Sigma 规则检查来自另一台计算机的 .evtx 文件
 .\smoky-cli.exe update-clamav                  # 下载或更新 ClamAV 签名库
 .\smoky-cli.exe scan C:\Users\me\Downloads      # 扫描文件夹
 .\smoky-cli.exe scan D:\file.exe --quarantine  # 并隔离发现的文件

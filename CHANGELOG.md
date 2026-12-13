@@ -7,6 +7,7 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 ### Added
 
 - The app checks for a new smoky version: once a day while it is open (on by default, can be turned off in About → Updates) and with the "Check for updates" button. It only asks the GitHub API for the latest release; when it is newer, "Version X is available" shows under About in the menu, and About links to the release on GitHub. Nothing is downloaded or installed by itself. The proxy from Settings is used.
+- `.evtx` files are checked with the Sigma rules: logs copied from another computer or archived logs of this one. Every event of each file is read, without the 7-day window, and no administrator rights are needed. In the app it's the new "Event logs from another computer" card on the System check page; on the command line, `smoky-cli logs <files and folders>`. Reports of this kind (`Log_Scan_…`) show up in Reports and in the MCP server's `list_reports`.
 
 - Triage reports threats Defender is set to allow ("Allow on device", or the same setting made by malware with administrator rights, or by group policy). Such a rule lets through every file Defender detects under that name, not just one. Malware names (Trojan, PWS, Backdoor, Ransom and so on) are an ALERT, other names and unnamed IDs a WARN. New allowed threats also show up in "what changed since last time". The registry key is read without administrator rights; threat names need them.
 

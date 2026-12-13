@@ -50,6 +50,8 @@ fn main() {
             commands::scan_paths,
             commands::cancel_scan,
             commands::cancel_triage,
+            commands::scan_event_logs,
+            commands::cancel_log_scan,
             commands::quarantine_list,
             commands::quarantine_file,
             commands::quarantine_restore,

@@ -1,6 +1,6 @@
 //! Итог проверки журналов: совпадения по правилам и что удалось прочитать.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::Serialize;
 
@@ -100,6 +100,12 @@ pub struct ScanResult {
     /// За сколько дней читали журналы.
     pub window_days: u32,
     pub logging: LoggingConfig,
+    /// Проверялись файлы `.evtx` (например, с другого компьютера), а не
+    /// журналы этой машины: их имена. Окна по времени тогда нет, а
+    /// настройки журналирования этой машины к ним не относятся.
+    pub files: Vec<String>,
+    /// Имена компьютеров из прочитанных событий (для файлов `.evtx`).
+    pub computers: BTreeSet<String>,
 }
 
 impl ScanResult {

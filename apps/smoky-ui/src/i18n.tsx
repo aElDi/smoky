@@ -97,6 +97,14 @@ const en = {
   "triage.todoAlert": "What to do: open each alert below, it explains what was found and what to do. If you don't recognise a program, scan its file and check it online.",
   "triage.todoWarn": "What to do: look through the warnings below. They are not necessarily threats, but are worth checking.",
   "triage.todoClean": "Nothing to do. Informational entries below are for reference.",
+  "logs.title": "Event logs from another computer",
+  "logs.text": "Check .evtx files with the Sigma rules: logs copied from a computer you are helping, or archived logs of this one. All events of each file are read, without the 7-day window. Administrator rights are not needed.",
+  "logs.files": "Choose .evtx files",
+  "logs.folder": "Choose a folder",
+  "logs.running": "Reading logs…",
+  "logs.step": "File {step} of {total}: {what}",
+  "logs.howto": "How to copy the logs: on that computer, as administrator, run wevtutil epl Security Security.evtx (and the same for System, Microsoft-Windows-PowerShell/Operational and others), or copy them from C:\\Windows\\System32\\winevt\\Logs.",
+  "logs.done": "Saved to Reports.",
 
   "scan.title": "File scan",
   "scan.subtitle": "Pick files or folders, or drop them onto the window.",
@@ -184,6 +192,7 @@ const en = {
   "reports.empty": "No reports yet",
   "reports.triage": "System check",
   "reports.fileScan": "File scan",
+  "reports.logScan": "Event log files",
   "reports.back": "Back to list",
   "reports.search": "Search reports",
   "reports.all": "All",
@@ -333,6 +342,9 @@ const en = {
   "err.busy_clamav": "The ClamAV database is already being downloaded.",
   "err.bad_proxy": "Invalid proxy: {0}",
   "err.no_bundled_clamav": "This copy of smoky has no built-in ClamAV.",
+  "err.busy_logs": "Event log files are already being checked.",
+  "err.no_evtx": "No .evtx files among the selected files and folders.",
+  "err.sigma_missing": "Sigma rules are not downloaded: download them on the Overview page.",
 };
 
 type Key = keyof typeof en;
@@ -429,6 +441,14 @@ const ru: Record<Key, string> = {
   "triage.todoAlert": "Что делать: раскройте каждую тревогу ниже, там сказано, что найдено и что делать. Если не узнаёте программу, проверьте её файл и хэш онлайн.",
   "triage.todoWarn": "Что делать: просмотрите предупреждения ниже. Это не обязательно угрозы, но их стоит проверить.",
   "triage.todoClean": "Ничего делать не нужно. Информационные записи ниже — для справки.",
+  "logs.title": "Журналы с другого компьютера",
+  "logs.text": "Проверить файлы .evtx правилами Sigma: журналы, скопированные с компьютера, которому вы помогаете, или архивные журналы этого. Читаются все события файла, без окна в 7 дней. Права администратора не нужны.",
+  "logs.files": "Выбрать файлы .evtx",
+  "logs.folder": "Выбрать папку",
+  "logs.running": "Читаю журналы…",
+  "logs.step": "Файл {step} из {total}: {what}",
+  "logs.howto": "Как скопировать журналы: на том компьютере от администратора выполните wevtutil epl Security Security.evtx (и так же для System, Microsoft-Windows-PowerShell/Operational и других) или скопируйте их из C:\\Windows\\System32\\winevt\\Logs.",
+  "logs.done": "Сохранено в «Отчётах».",
 
   "scan.title": "Проверка файлов",
   "scan.subtitle": "Выберите файлы или папки либо перетащите их в окно.",
@@ -516,6 +536,7 @@ const ru: Record<Key, string> = {
   "reports.empty": "Отчётов пока нет",
   "reports.triage": "Проверка системы",
   "reports.fileScan": "Проверка файлов",
+  "reports.logScan": "Файлы журналов",
   "reports.back": "К списку",
   "reports.search": "Поиск по отчётам",
   "reports.all": "Все",
@@ -665,6 +686,9 @@ const ru: Record<Key, string> = {
   "err.busy_clamav": "База ClamAV уже скачивается.",
   "err.bad_proxy": "Неверный прокси: {0}",
   "err.no_bundled_clamav": "В этой копии smoky нет встроенного ClamAV.",
+  "err.busy_logs": "Файлы журналов уже проверяются.",
+  "err.no_evtx": "Среди выбранных файлов и папок нет файлов .evtx.",
+  "err.sigma_missing": "Правила Sigma не скачаны: скачайте их на странице «Обзор».",
 };
 
 const dicts: Record<Lang, Record<Key, string>> = { en, ru };
@@ -1080,6 +1104,11 @@ export function formatDate(iso: string | null | undefined, lang: Lang): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+/** Название вида отчёта. */
+export function reportKindKey(kind: string): Key {
+  return kind === "triage" ? "reports.triage" : kind === "file_scan" ? "reports.fileScan" : "reports.logScan";
 }
 
 /** Только дата, без времени. */

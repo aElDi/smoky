@@ -5085,6 +5085,7 @@ dependencies = [
  "smoky-scanner",
  "smoky-sigma",
  "thiserror 2.0.21",
+ "walkdir",
  "windows 0.62.2",
 ]
 

@@ -95,6 +95,7 @@ It doesn't sit in the background: run it when you want to check the system or a 
 - **Defender:** real-time protection, tamper protection, signature age, exclusions, allowed threats ("Allow on device" lets through everything detected under that name; for malware names it is an ALERT). If a third-party antivirus is registered in Security Center, Defender being off isn't flagged.
 - **Event logs, last 24 hours:** password brute force, new user accounts, security log cleared, summary of key events.
 - **Event logs with Sigma rules, last 7 days:** the Windows event logs (Security, System, PowerShell, Defender, Task Scheduler, Sysmon if installed and more) are checked against the [SigmaHQ](https://github.com/SigmaHQ/sigma) Core package, about 1,100 high and critical rules. This catches what already happened even if the program cleaned up after itself: encoded PowerShell, hacktool services, cleared logs, Defender detections. Critical rules are ALERT, high are WARN; each finding names the rule, its authors and known false positives, with up to 20 events. Download the rules with `update-sigma` or the button on the Overview page; the converter comes from [Chainsaw](https://github.com/WithSecureLabs/chainsaw). Without Sysmon, process rules use event 4688, which Windows doesn't record by default: the summary finding says what your logs don't record. Set the window and turn off noisy rules in `[sigma]` of the rules file; `--no-sigma` skips the step.
+- **Event log files from another computer:** the same rules check `.evtx` files, for example logs copied from a computer you are helping (`wevtutil epl Security Security.evtx` as administrator there, or a copy of `C:\Windows\System32\winevt\Logs`) or archived logs of this one. Every event of each file is read, without the 7-day window, and no administrator rights are needed. In the app: System check → "Event logs from another computer"; on the command line: `smoky-cli logs <files and folders>`. The result is `scans\Log_Scan_<date_time>\scan.json`.
 - **Configuration:** RDP and NLA, members of the Administrators group, the built-in Administrator, Windows Firewall profiles (aware of third-party firewalls) and inbound-allow rules for programs in Temp, Downloads and AppData.
 
 ### 🕰️ What changed since last time
@@ -310,6 +311,7 @@ Scoop installs the portable build: `smoky` in the Start menu, `smoky-cli` in any
 .\smoky-cli.exe update-rules                   # download the YARA Forge database (core)
 .\smoky-cli.exe update-ioc                     # download C2 lists (ThreatFox, Feodo Tracker) and LOLDrivers
 .\smoky-cli.exe update-sigma                   # download SigmaHQ Core rules for event logs
+.\smoky-cli.exe logs D:\case\Logs               # check .evtx files from another computer with Sigma rules
 .\smoky-cli.exe update-clamav                  # download or update the ClamAV database
 .\smoky-cli.exe scan C:\Users\me\Downloads      # scan a folder
 .\smoky-cli.exe scan D:\file.exe --quarantine  # and isolate what's found

@@ -3,6 +3,7 @@
 //! - [`paths`] — где лежат данные (база, карантин, отчёты);
 //! - [`triage`] — полный триаж системы с отчётом и сравнением с прошлым;
 //! - [`scan_files`] — проверка файлов сигнатурами;
+//! - [`scan_event_logs`] — проверка файлов `.evtx` правилами Sigma;
 //! - [`reports`] — сохранение, список и чтение отчётов.
 
 pub mod app_update;
@@ -243,6 +244,104 @@ fn sigma_findings(rules: &Rules, cancelled: &dyn Fn() -> bool) -> Result<Vec<Fin
         tag: info.tag,
     };
     Ok(smoky_analysis::sigma::findings(&engine, &result, &package))
+}
+
+/// Предел числа файлов `.evtx` за одну проверку (папка с архивом журналов).
+pub const MAX_EVTX_FILES: usize = 1000;
+
+/// Файлы `.evtx` из списка: сами файлы и `.evtx` в папках (с подпапками).
+pub fn evtx_files(paths: &[PathBuf]) -> Vec<PathBuf> {
+    let is_evtx = |p: &Path| {
+        p.extension()
+            .is_some_and(|x| x.eq_ignore_ascii_case("evtx"))
+    };
+    let mut out = Vec::new();
+    for p in paths {
+        if p.is_dir() {
+            let mut found: Vec<PathBuf> = walkdir::WalkDir::new(p)
+                .follow_links(false)
+                .into_iter()
+                .filter_map(std::result::Result::ok)
+                .filter(|e| e.file_type().is_file() && is_evtx(e.path()))
+                .map(walkdir::DirEntry::into_path)
+                .take(MAX_EVTX_FILES)
+                .collect();
+            found.sort();
+            out.extend(found);
+        } else if is_evtx(p) {
+            out.push(p.clone());
+        }
+    }
+    out.dedup();
+    out.truncate(MAX_EVTX_FILES);
+    out
+}
+
+/// Параметры проверки файлов журналов.
+#[derive(Debug, Clone, Default)]
+pub struct LogScanOptions {
+    /// Свой файл правил (для `skip_ids`); иначе `rules.toml` в каталоге данных или встроенные.
+    pub rules: Option<PathBuf>,
+    /// Каталог результатов; иначе `scans\` в каталоге данных.
+    pub out_dir: Option<PathBuf>,
+    pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+}
+
+/// Итог проверки файлов журналов.
+pub struct LogScanResult {
+    pub report: Report,
+    pub report_path: PathBuf,
+}
+
+/// Проверить файлы `.evtx` (и `.evtx` в папках) правилами Sigma: журналы,
+/// скопированные с другого компьютера, или архивные журналы этого.
+/// `progress(номер файла, всего, путь)`.
+pub fn scan_event_logs(
+    paths: &[PathBuf],
+    opts: &LogScanOptions,
+    progress: &mut dyn FnMut(usize, usize, &str),
+) -> Result<LogScanResult> {
+    let cancelled = || {
+        opts.cancel
+            .as_ref()
+            .is_some_and(|c| c.load(std::sync::atomic::Ordering::Relaxed))
+    };
+    let files = evtx_files(paths);
+    if files.is_empty() {
+        return Err(AppError::Io("@no_evtx".into()));
+    }
+    let Some(info) = sigma_status() else {
+        return Err(AppError::Io("@sigma_missing".into()));
+    };
+    let rules_path = opts.rules.clone().unwrap_or_else(paths::rules_file);
+    let rules = Rules::load_or_builtin(&rules_path)?;
+    let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
+    let dir = paths::sigma_dir().join("rules").join("windows");
+    let engine = smoky_sigma::Engine::load_dir(&dir, &skip)
+        .map_err(|_| AppError::Io("@sigma_missing".into()))?;
+    let started = Local::now();
+    let result = smoky_collectors::events::sigma_scan_files(&engine, &files, &cancelled, progress)
+        .ok_or(AppError::Cancelled)?;
+    let package = smoky_analysis::sigma::Package {
+        name: info.package,
+        tag: info.tag,
+    };
+    let mut findings = smoky_analysis::sigma::findings(&engine, &result, &package);
+    sort_findings(&mut findings);
+    let report = Report {
+        smoky_version: smoky_core::VERSION.to_string(),
+        started,
+        finished: Local::now(),
+        system: smoky_collectors::system::system_info(),
+        findings,
+        targets: paths.iter().map(|p| p.display().to_string()).collect(),
+    };
+    let scans = opts.out_dir.clone().unwrap_or_else(paths::scans_dir);
+    let report_path = reports::save(&scans, reports::Kind::LogScan, &report)?;
+    Ok(LogScanResult {
+        report,
+        report_path,
+    })
 }
 
 /// Предупреждения о доверии к окружению процесса с правами.
