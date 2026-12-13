@@ -128,6 +128,10 @@ impl Default for Server {
 /// Сколько проверок файлов за сеанс: каждая пишет отчёт, и ИИ в цикле
 /// иначе завалил бы ими каталог.
 pub const MAX_SCANS_PER_SESSION: usize = 30;
+/// Сколько вызовов `lookup_hashes` за сеанс (до 20 хэшей в каждом): каждый
+/// тратит квоту ключа пользователя, а ИИ в цикле или по подсказке из
+/// находки (prompt injection) иначе выбрал бы её за минуты.
+pub const MAX_LOOKUPS_PER_SESSION: usize = 10;
 /// Больше файлов за одну проверку из MCP не берём: `C:\` целиком — часы.
 pub const MAX_MCP_FILES: usize = 20_000;
 /// Предел времени одной проверки из MCP.
@@ -137,6 +141,7 @@ pub const MCP_SCAN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs
 #[derive(Default)]
 pub struct Session {
     scans: std::sync::atomic::AtomicUsize,
+    lookups: std::sync::atomic::AtomicUsize,
     /// id текущего `tools/call` и его флаг отмены (`notifications/cancelled`).
     current: std::sync::Mutex<Option<(Value, Arc<AtomicBool>)>>,
 }
@@ -275,7 +280,7 @@ pub fn tools() -> Value {
         {
             "name": "lookup_hashes",
             "title": "Hash reputation",
-            "description": "Look up SHA-256 hashes in MalwareBazaar and/or VirusTotal with the user's own keys (set in the smoky app). Only hashes are sent. Fails if no key is set.",
+            "description": "Look up SHA-256 hashes in MalwareBazaar and/or VirusTotal with the user's own keys (set in the smoky app). Only hashes are sent. Fails if no key is set. At most 10 calls per session, to protect the user's API quota: pick the hashes that matter.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -578,10 +583,16 @@ impl Server {
         if hashes.is_empty() {
             return Err("no valid SHA-256 hashes".into());
         }
+        if self.session.lookups.load(Ordering::Relaxed) >= MAX_LOOKUPS_PER_SESSION {
+            return Err(format!(
+                "hash lookup limit for this session reached ({MAX_LOOKUPS_PER_SESSION} calls); it protects the user's API quota. Ask the user to check further hashes in the smoky app"
+            ));
+        }
         let keys = crate::settings::Settings::load().reputation;
         if !keys.any() {
             return Err("No MalwareBazaar or VirusTotal key. The user can add one in the smoky app, Settings page.".into());
         }
+        self.session.lookups.fetch_add(1, Ordering::Relaxed);
         Ok(json!({ "results": smoky_scanner::reputation::lookup(&keys, &hashes) }))
     }
 
@@ -1019,6 +1030,21 @@ mod tests {
             body["finding"]["data"].get("name[U+202E]").is_some(),
             "keys too"
         );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn lookup_hashes_has_session_limit() {
+        let (s, dir) = server();
+        s.session
+            .lookups
+            .store(MAX_LOOKUPS_PER_SESSION, Ordering::Relaxed);
+        let r = call(&s, "lookup_hashes", json!({ "hashes": ["a".repeat(64)] }));
+        assert_eq!(r["isError"], true);
+        assert!(r["content"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("limit for this session"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

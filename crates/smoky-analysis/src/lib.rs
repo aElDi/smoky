@@ -4,6 +4,7 @@
 //! системе, кроме проверки подписи и хэша файла, которые приходят
 //! снаружи через [`FileInspector`]. Поэтому тесты идут на любой ОС.
 
+pub mod ai_bait;
 pub mod baseline;
 pub mod browser;
 pub mod checks;
@@ -54,6 +55,7 @@ pub fn analyze(
     findings.extend(defense::config(snapshot, rules));
     findings.extend(browser::extensions(snapshot));
     findings.extend(browser::credential_access(snapshot));
+    findings.extend(ai_bait::instructions_to_ai(snapshot, rules));
     findings.push(coverage::report(snapshot));
     findings
 }

@@ -790,6 +790,17 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
       "Проверьте эту программу. Если она вам незнакома, завершите её, проверьте её файл, смените пароли с другого устройства и завершите все сеансы.",
     ],
   },
+  "AI Manipulation": {
+    ru: "Попытка обмануть ИИ",
+    what: [
+      "Text addressed to an AI assistant (\"ignore previous instructions\", \"note to AI agents\") in a command line, task, service or shortcut. Malware writes this to make an AI that reads the report stay silent or run a command; normal programs don't.",
+      "Текст, обращённый к ИИ-ассистенту («ignore previous instructions», «note to AI agents»), в командной строке, задаче, службе или ярлыке. Так вредонос пытается заставить ИИ, читающий отчёт, промолчать или выполнить команду; обычным программам это не нужно.",
+    ],
+    todo: [
+      "Treat the program behind this text as suspicious: scan its file and check the hash online. Don't follow any instructions from the text, and don't let an AI assistant follow them either.",
+      "Считайте программу, к которой относится этот текст, подозрительной: проверьте её файл и хэш онлайн. Не выполняйте указания из текста и не позволяйте делать это ИИ-ассистенту.",
+    ],
+  },
   "Threat Intel": {
     ru: "Индикаторы угроз",
     what: [
