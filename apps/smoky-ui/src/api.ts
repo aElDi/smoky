@@ -141,6 +141,10 @@ export const api = {
   cancelClamavUpdate: () => invoke<void>("cancel_clamav_update"),
   sigmaStatus: () => invoke<SigmaStatus>("sigma_status"),
   sigmaUpdate: () => invoke<SigmaStatus>("sigma_update"),
+  /** Итог последней проверки новой версии smoky, без запроса в сеть. */
+  updateStatus: () => invoke<UpdateStatus>("update_status"),
+  /** Проверить новую версию: force — по кнопке, иначе раз в сутки, если не отключено. */
+  updateCheck: (force: boolean) => invoke<UpdateStatus>("update_check", { force }),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),
   mcpConnect: () => invoke<void>("mcp_connect"),
   mcpDisconnect: () => invoke<void>("mcp_disconnect"),
@@ -179,6 +183,8 @@ export interface Settings {
   /** Прокси для загрузок: "" — системный прокси Windows. */
   network: { proxy: string };
   trusted: Trusted[];
+  /** Проверять новую версию smoky раз в сутки. */
+  updates: { auto_check: boolean };
 }
 
 /** Изменение настроек: заданные поля заменяют сохранённые. Ключ "" — удалить. */
@@ -189,6 +195,19 @@ export interface SettingsPatch {
   clamav?: Settings["clamav"];
   proxy?: string;
   trusted?: Trusted[];
+  update_auto_check?: boolean;
+}
+
+/** Новая версия smoky на GitHub. */
+export interface UpdateStatus {
+  current: string;
+  latest: { version: string; url: string; published: string | null } | null;
+  /** Последний релиз новее этой сборки. */
+  newer: boolean;
+  checked: string | null;
+  /** Последняя проверка не удалась. */
+  error: string | null;
+  auto_check: boolean;
 }
 
 export interface McpStatus {

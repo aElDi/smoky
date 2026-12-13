@@ -4,6 +4,7 @@
 //! Сканер не зависит от Windows: подпись файла приходит снаружи через
 //! [`smoky_analysis::FileInspector`], поэтому тесты идут на любой ОС.
 
+pub mod app_update;
 pub mod archive;
 pub mod cache;
 pub mod clamav;

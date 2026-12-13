@@ -144,7 +144,8 @@
 - **ClamAV 作为第二引擎（可选）：** 安装程序和便携版在 `clamav\` 文件夹中附带 [ClamAV](https://www.clamav.net)（`clamd` 和 `freshclam`）。其签名库（约 110 MB）不随附：用"设置 → ClamAV"中的按钮或 `smoky-cli update-clamav` 下载，更新方式相同。YARA 扫描之后，smoky 在 127.0.0.1 上启动 `clamd`，把同样的文件以流的方式发给它并合并其检测结果（PUA 和启发式为 WARN，其余为 ALERT）；`clamd` 每次扫描只加载一次签名库，扫描结束后退出。在设置中开启，或对单次扫描使用 `smoky-cli scan --clamav`（`--no-clamav` 跳过）。如果你更想用自己的 ClamAV，填写其 `clamscan.exe` 的路径；没有内置版本时，smoky 还会在 PATH 和 `Program Files\ClamAV` 中查找。ClamAV 始终作为独立程序运行：它的库是 GPLv2-only，不能链接进 GPL-3.0 代码。
 - **随附 ClamAV 签名库的快速模式（可选）：** "设置 → ClamAV → 快速模式"或 `smoky-cli scan --clamav-builtin`。smoky 自己的 Rust 引擎不启动 `clamd`，而是读取同一个签名库（`main.cvd`、`daily.cld` …），在与 YARA 相同的一遍中检查每个文件，包括 ZIP 压缩包内的文件。支持文件哈希（`.hdb`/`.hsb`）、PE 节哈希（`.mdb`/`.msb`）、字节模式（`.ndb`：半字节掩码、`{n-m}` 和 `*` 间隔、相对开头、结尾、入口点和 PE 节的偏移）、`.fp` 白名单和 `.ign2`。逻辑签名（`.ldb`）、字节码、脱壳器和带分支的模式留给 `clamd`，所以这个模式能发现的少一些，但几秒就能启动，而不是半分钟。扫描期间加载的签名库会占用几百 MB 内存。签名库加载失败时，照常由 `clamd` 检查。
 
-- **代理：** "设置 → 网络"。用于 YARA Forge、ClamAV 签名库和哈希查询：`http://`、`https://`、`socks4://` 或 `socks5://host:port`。留空表示使用 Windows 系统代理。
+- **代理：** "设置 → 网络"。用于 YARA Forge、ClamAV 签名库、哈希查询和更新检查：`http://`、`https://`、`socks4://` 或 `socks5://host:port`。留空表示使用 Windows 系统代理。
+- **新版本：** "关于 → 更新"。应用每天向 GitHub 查询一次最新发布的版本号；如果更新，菜单中"关于"下方会显示"有新版本 X 可用"，"关于"页面中会给出发布页面的链接。smoky 不会自行下载或安装任何东西。每日检查可以关闭，"检查更新"按钮会立即检查。
 
 文件在所有核心上并行扫描；超过 100 MB 的文件会跳过（`--max-size-mb`）。上次干净且之后未改动的文件（大小和修改时间相同、签名库和设置相同）不会再次读取；缓存条目一周后过期，`--no-cache` 会重新扫描全部文件。有检测结果的文件总是重新检查。结果保存在 `scans\File_Scan_<日期_时间>\scan.json`。
 

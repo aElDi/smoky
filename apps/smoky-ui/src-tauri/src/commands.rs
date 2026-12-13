@@ -491,6 +491,7 @@ pub struct SettingsView {
     clamav: smoky_app::settings::ClamSettings,
     trusted: Vec<smoky_app::settings::Trusted>,
     network: smoky_app::settings::NetworkSettings,
+    updates: smoky_app::settings::UpdateSettings,
 }
 
 fn settings_view(s: &smoky_app::settings::Settings) -> SettingsView {
@@ -503,6 +504,7 @@ fn settings_view(s: &smoky_app::settings::Settings) -> SettingsView {
         clamav: s.clamav.clone(),
         trusted: s.trusted.clone(),
         network: s.network.clone(),
+        updates: s.updates.clone(),
     }
 }
 
@@ -521,6 +523,7 @@ pub struct SettingsPatch {
     clamav: Option<smoky_app::settings::ClamSettings>,
     trusted: Option<Vec<smoky_app::settings::Trusted>>,
     proxy: Option<String>,
+    update_auto_check: Option<bool>,
 }
 
 fn apply_patch(s: &mut smoky_app::settings::Settings, p: SettingsPatch) {
@@ -541,6 +544,9 @@ fn apply_patch(s: &mut smoky_app::settings::Settings, p: SettingsPatch) {
     }
     if let Some(t) = p.trusted {
         s.trusted = t;
+    }
+    if let Some(v) = p.update_auto_check {
+        s.updates.auto_check = v;
     }
 }
 
@@ -688,6 +694,19 @@ pub async fn sigma_update(app: AppHandle, state: tauri::State<'_, State>) -> Res
         Ok(sigma_status_of(Some(u.info), u.up_to_date))
     })
     .await
+}
+
+/// Итог последней проверки новой версии, без запроса в сеть.
+#[tauri::command]
+pub fn update_status() -> smoky_app::app_update::UpdateStatus {
+    smoky_app::app_update::status()
+}
+
+/// Проверить новую версию: `force` — по кнопке, иначе только если
+/// автопроверка включена и прошли сутки.
+#[tauri::command]
+pub async fn update_check(force: bool) -> Res<smoky_app::app_update::UpdateStatus> {
+    blocking(move || Ok(smoky_app::app_update::check(force))).await
 }
 
 /// Флаг запуска MCP-сервера: `smoky.exe --mcp`.

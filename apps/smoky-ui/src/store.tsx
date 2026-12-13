@@ -18,6 +18,7 @@ import {
   type SettingsPatch,
   type TriageProgress,
   type Trusted,
+  type UpdateStatus,
 } from "./api";
 
 interface TriageState {
@@ -77,7 +78,17 @@ interface Store {
   lookupBusy: boolean;
   lookupError: string | null;
   lookup: (hashes: string[]) => Promise<void>;
+
+  /** Новая версия smoky: итог последней проверки. */
+  appUpdate: UpdateStatus | null;
+  appUpdateBusy: boolean;
+  /** Проверить сейчас (кнопка «Проверить обновления»). */
+  checkAppUpdate: () => Promise<void>;
+  setAppUpdateAuto: (on: boolean) => Promise<void>;
 }
+
+/** Как часто окно спрашивает бэкенд, не пора ли проверить (сам он проверяет раз в сутки). */
+const UPDATE_POLL_MS = 60 * 60 * 1000;
 
 const Ctx = createContext<Store | null>(null);
 
@@ -111,6 +122,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [reputation, setReputation] = useState<Record<string, Reputation>>({});
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
+  const [appUpdate, setAppUpdate] = useState<UpdateStatus | null>(null);
+  const [appUpdateBusy, setAppUpdateBusy] = useState(false);
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
   const scanRef = useRef(scan);
@@ -137,6 +150,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     refreshReports();
     refreshQuarantine();
 
+    // Новая версия: сначала сохранённый итог, затем проверка, если подошёл
+    // срок (раз в сутки, если не отключено); окно может быть открыто днями
+    api.updateStatus().then(setAppUpdate).catch(() => {});
+    const autoCheck = () =>
+      api
+        .updateCheck(false)
+        .then(setAppUpdate)
+        .catch(() => {});
+    autoCheck();
+    const poll = window.setInterval(autoCheck, UPDATE_POLL_MS);
+
     const unl = [
       on.triageProgress((p) => setTriage((s) => ({ ...s, progress: p }))),
       on.scanProgress((p) =>
@@ -145,6 +169,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       on.updateLog((line) => setUpdateLog((l) => [...l, line])),
     ];
     return () => {
+      window.clearInterval(poll);
       unl.forEach((p) => p.then((f) => f()));
     };
   }, [refreshReports, refreshQuarantine]);
@@ -204,6 +229,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const saveSettings = async (patch: SettingsPatch) => {
     setSettings(await api.settingsSet(patch));
+  };
+
+  const checkAppUpdate = async () => {
+    setAppUpdateBusy(true);
+    try {
+      setAppUpdate(await api.updateCheck(true));
+    } finally {
+      setAppUpdateBusy(false);
+    }
+  };
+  const setAppUpdateAuto = async (on: boolean) => {
+    await saveSettings({ update_auto_check: on });
+    // Включили — проверить сразу, если сутки уже прошли
+    setAppUpdate(await (on ? api.updateCheck(false) : api.updateStatus()));
   };
   const setTrusted = async (item: Trusted, on: boolean) => {
     const cur = settingsRef.current?.trusted ?? [];
@@ -297,6 +336,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         lookupBusy,
         lookupError,
         lookup,
+        appUpdate,
+        appUpdateBusy,
+        checkAppUpdate,
+        setAppUpdateAuto,
       }}
     >
       {children}
