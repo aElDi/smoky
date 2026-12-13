@@ -65,6 +65,15 @@ follows the design of Ringeris by mel0k1 (GPL-3.0),
 https://github.com/mel0k1/ringeris; its code was written anew for smoky. It
 only reads the ClamAV signature database and contains no ClamAV code.
 
+The Sigma rule converter (crates/smoky-sigma/src/convert.rs) and its test
+fixtures (crates/smoky-sigma/tests/convert/) are adapted from Chainsaw by
+WithSecure Labs (GPL-3.0), https://github.com/WithSecureLabs/chainsaw
+(src/rule/sigma.rs); the changes are listed at the top of convert.rs. Rules
+are evaluated with tau-engine (MIT), https://github.com/countercept/tau-engine.
+Sigma rules are not shipped: smoky downloads the SigmaHQ package
+(https://github.com/SigmaHQ/sigma, Detection Rule License 1.1) on the user's
+request, and each finding names the rule's id and authors.
+
 Ideas without copied code (credited as a courtesy): Loki-RS by Florian Roth
 and contributors (GPL-3.0), https://github.com/Neo23x0/Loki-RS; Raspirus
 (GPL-3.0), https://github.com/Raspirus/raspirus; ClamUI by Linx Systems (MIT),

@@ -5,6 +5,7 @@ members = [
     "crates/smoky-analysis",
     "crates/smoky-scanner",
     "crates/smoky-app",
+    "crates/smoky-sigma",
     "apps/smoky-cli",
     "apps/smoky-ui/src-tauri",
 ]
