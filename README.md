@@ -11,6 +11,7 @@ It doesn't sit in the background: run it when you want to check the system or a 
 <p align="center">
   <a href="#smoky"><img src="docs/images/lang/en-active.svg" alt="English" height="32"></a>
   <a href="README.ru.md"><img src="docs/images/lang/ru-inactive.svg" alt="Русский" height="32"></a>
+  <a href="README.zh-CN.md"><img src="docs/images/lang/zh-inactive.svg" alt="简体中文" height="32"></a>
 </p>
 
 ![Windows](https://img.shields.io/badge/Windows-10%20%2F%2011-e0103a?style=flat&labelColor=0a0508)
@@ -44,6 +45,20 @@ It doesn't sit in the background: run it when you want to check the system or a 
 </table>
 
 <sub>Test data: names, paths and detections on the screenshots are made up.</sub>
+
+## 📑 Contents
+
+- [Features](#-features)
+- [Architecture](#️-architecture)
+- [smoky and Microsoft Defender](#️-smoky-and-microsoft-defender)
+- [AI assistant (MCP)](#-ai-assistant-mcp)
+- [Running](#-running)
+- [Building from source](#️-building-from-source)
+- [Rules](#-rules)
+- [Roadmap](#️-roadmap)
+- [Acknowledgements](#-acknowledgements)
+- [Contributing](#-contributing)
+- [License](#️-license)
 
 ## 🧩 Features
 
@@ -359,7 +374,7 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 - **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
 - **winget** (`winget install smoky`): in progress.
-- **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too. Not sure where to start? Open an issue and we'll help.
+- **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 
 ## 🙏 Acknowledgements
 
