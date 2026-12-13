@@ -37,7 +37,7 @@ import {
   type Severity,
   type Verdict,
 } from "./api";
-import { formatBytes, formatDay, plural, useI18n } from "./i18n";
+import { formatBytes, formatDay, plural, useI18n, type I18n } from "./i18n";
 import { useNav } from "./nav";
 import { useStore } from "./store";
 
@@ -271,19 +271,22 @@ function mitreUrl(id: string) {
 }
 
 /** Текст находки: служебные сообщения бэкенда собираем на языке интерфейса. */
+export function findingText(f: Finding, i: Pick<I18n, "t" | "num">): string {
+  const { t, num } = i;
+  const d = f.data as Record<string, unknown> | null | undefined;
+  if (f.category === "Quarantine" && d && typeof d.path === "string") {
+    if (typeof d.quarantine_id === "string") return t("scan.movedToQ", { path: d.path });
+    if (typeof d.error === "string") return t("scan.qFailed", { path: d.path, error: d.error });
+  }
+  if (f.category === "File Scan" && d && typeof d.trusted_skipped === "number") {
+    return t("scan.trustedSkipped", { n: num(d.trusted_skipped) });
+  }
+  return f.message;
+}
+
 function useFindingText() {
-  const { t, num } = useI18n();
-  return (f: Finding): string => {
-    const d = f.data as Record<string, unknown> | null | undefined;
-    if (f.category === "Quarantine" && d && typeof d.path === "string") {
-      if (typeof d.quarantine_id === "string") return t("scan.movedToQ", { path: d.path });
-      if (typeof d.error === "string") return t("scan.qFailed", { path: d.path, error: d.error });
-    }
-    if (f.category === "File Scan" && d && typeof d.trusted_skipped === "number") {
-      return t("scan.trustedSkipped", { n: num(d.trusted_skipped) });
-    }
-    return f.message;
-  };
+  const i = useI18n();
+  return (f: Finding): string => findingText(f, i);
 }
 
 function FindingItem({ f }: { f: Finding }) {

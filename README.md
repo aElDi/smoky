@@ -156,7 +156,7 @@ If the signature database is older than 7 days or not downloaded, the Overview a
 - **System triage:** one button, live progress by step, findings grouped by severity with filters and MITRE ATT&CK links, changes since the last run.
 - **File scan:** pick files and folders or drop them onto the window; progress, cancel, detections with a "to quarantine" button.
 - **Quarantine:** restore or delete isolated files.
-- **Reports:** every saved triage and scan, open any of them.
+- **Reports:** every saved triage and scan, open any of them and save it as HTML to send to someone: one file with no scripts that opens in any browser, with "what is it" and "what to do" in the app's language.
 - **Explorer menu:** "Scan with smoky" on files, folders and drives opens the app and starts the scan; several selected files go into one scan. The installer adds the item, the portable version turns it on in Settings. On Windows 11 it is under "Show more options".
 
 The window runs without administrator rights, so files can be dragged in from Explorer. Triage asks for rights through UAC and runs as a separate hidden process; progress and the report come back to the window. The CLI and the app share the same code and data.

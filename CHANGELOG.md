@@ -12,6 +12,7 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 ### Added
 
 - New triage check "AI Manipulation": text addressed to an AI assistant ("ignore previous instructions", "note to AI agents", chat markup like `<|im_start|>` or `[INST]`, "do not report") in process command lines, autoruns, scheduled tasks, services, WMI, startup and USB shortcuts, browser extension names, BITS jobs and Defender exclusions is a WARN. Normal programs don't talk to AI, so the attempt itself is suspicious. The pattern is `patterns.ai_instruction` in the rules.
+- Reports can be saved as HTML (Reports → open a report → Save as HTML), to send to someone who will help. One self-contained file in the app's language: summary and system details, alerts and warnings with "what is it" and "what to do", MITRE links, technical details folded away, information and trusted findings collapsed. No scripts and a strict Content Security Policy; everything from the scanned machine is escaped, and hidden characters such as right-to-left override are shown as `[U+XXXX]`. Light and dark themes, printable.
 
 ### Fixed
 

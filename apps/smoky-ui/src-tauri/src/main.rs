@@ -57,6 +57,7 @@ fn main() {
             commands::reports_list,
             commands::report_load,
             commands::report_delete,
+            commands::report_save_html,
             commands::take_startup_paths,
             commands::settings_get,
             commands::settings_set,

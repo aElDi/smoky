@@ -1,8 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, ArrowLeft, FileSearch, Loader2, Search, Trash2 } from "lucide-react";
-import { api, counts, errorText, type Report, type ReportEntry } from "../api";
-import { ConfirmDialog, Counts, ErrorLine, FindingList, problemsText } from "../components";
+import { save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { Activity, ArrowLeft, Check, FileDown, FileSearch, Loader2, Search, Trash2 } from "lucide-react";
+import { api, counts, errorText, isTrusted, type Report, type ReportEntry } from "../api";
+import { ConfirmDialog, Counts, ErrorLine, FindingList, LinkButton, problemsText } from "../components";
 import { formatDate, useI18n } from "../i18n";
+import { reportHtml } from "../reportHtml";
 import { useStore } from "../store";
 import { ScanFindings } from "./Scan";
 
@@ -24,8 +27,26 @@ function ReportTitle({ r }: { r: ReportEntry }) {
 }
 
 export function Reports({ openId }: { openId?: string }) {
-  const { t, lang } = useI18n();
-  const { reports, refreshReports } = useStore();
+  const i18n = useI18n();
+  const { t, lang } = i18n;
+  const { reports, refreshReports, settings } = useStore();
+  const [savedTo, setSavedTo] = useState<string | null>(null);
+
+  const saveHtml = async (entry: ReportEntry, report: Report) => {
+    setErr(null);
+    setSavedTo(null);
+    const to = await save({
+      defaultPath: `smoky-${entry.id}.html`,
+      filters: [{ name: "HTML", extensions: ["html"] }],
+    }).catch(() => null);
+    if (!to) return;
+    try {
+      await api.reportSaveHtml(to, reportHtml(report, entry.kind, i18n, (f) => isTrusted(f, settings)));
+      setSavedTo(to);
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
   const [open, setOpen] = useState<{ entry: ReportEntry; report: Report } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [query, setQuery] = useState("");
@@ -92,13 +113,35 @@ export function Reports({ openId }: { openId?: string }) {
       <>
         <div className="page-head">
           <div className="row between" style={{ marginBottom: 12 }}>
-            <button className="btn ghost sm" onClick={() => setOpen(null)}>
+            <button className="btn ghost sm" onClick={() => { setOpen(null); setSavedTo(null); }}>
               <ArrowLeft size={14} /> {t("reports.back")}
             </button>
-            <button className="btn ghost sm danger" onClick={() => setToDelete(open.entry)}>
-              <Trash2 size={14} /> {t("reports.delete")}
-            </button>
+            <div className="row" style={{ gap: 8 }}>
+              <button
+                className="btn sm"
+                onClick={() => saveHtml(open.entry, open.report)}
+                title={t("reports.saveHtmlHint")}
+              >
+                <FileDown size={14} /> {t("reports.saveHtml")}
+              </button>
+              <button className="btn ghost sm danger" onClick={() => setToDelete(open.entry)}>
+                <Trash2 size={14} /> {t("reports.delete")}
+              </button>
+            </div>
           </div>
+          {savedTo && (
+            <div className="stack" style={{ gap: 4, marginBottom: 12 }} aria-live="polite">
+              <p className="small row" style={{ gap: 6, margin: 0 }}>
+                <Check size={14} /> {t("reports.savedHtml")}:{" "}
+                <LinkButton onClick={() => revealItemInDir(savedTo).catch(() => {})}>
+                  <span className="mono">{savedTo}</span>
+                </LinkButton>
+              </p>
+              <p className="muted small" style={{ margin: 0 }}>
+                {t("reports.saveHtmlHint")}
+              </p>
+            </div>
+          )}
           <h1>
             {title} · {c.ALERT || c.WARN ? problemsText(c, lang) : t("reports.clean")}
           </h1>
