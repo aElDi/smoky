@@ -44,6 +44,9 @@ export function About() {
         <div className="muted">
           <LinkButton href="https://github.com/VirusTotal/yara-x">YARA-X</LinkButton> ·{" "}
           <LinkButton href="https://github.com/YARAHQ/yara-forge">YARA Forge</LinkButton> ·{" "}
+          <LinkButton href="https://www.clamav.net/">ClamAV</LinkButton> ·{" "}
+          <LinkButton href="https://github.com/SigmaHQ/sigma">SigmaHQ</LinkButton> ·{" "}
+          <LinkButton href="https://github.com/WithSecureLabs/chainsaw">Chainsaw</LinkButton> ·{" "}
           <LinkButton href="https://attack.mitre.org/">MITRE ATT&amp;CK</LinkButton> ·{" "}
           <LinkButton href="https://v2.tauri.app/">Tauri</LinkButton>
         </div>
