@@ -16,6 +16,7 @@ pub mod quarantine;
 pub mod reputation;
 pub mod scan;
 pub mod script;
+pub mod sigma_update;
 pub mod signatures;
 pub mod store;
 pub mod update;

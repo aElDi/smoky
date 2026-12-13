@@ -62,6 +62,13 @@ const en = {
   "db.core": "core: fewer false positives",
   "db.extended": "extended: more rules",
   "db.full": "full: all rules, more noise",
+  "db.sigma": "Sigma rules",
+  "db.sigmaHint": "SigmaHQ Core rules for checking Windows event logs.",
+  "db.sigmaNone": "Not downloaded",
+  "db.sigmaFiles": "{n} rules · downloaded {date}",
+  "db.sigmaUpdate": "Update",
+  "db.sigmaFresh": "Already up to date.",
+  "db.sigmaUpdated": "Sigma rules updated.",
 
   "rep.check": "Check hashes online",
   "rep.again": "Check again",
@@ -373,6 +380,13 @@ const ru: Record<Key, string> = {
   "db.package": "Набор правил",
   "db.core": "core: меньше ложных срабатываний",
   "db.extended": "extended: больше правил",
+  "db.sigma": "Правила Sigma",
+  "db.sigmaHint": "Правила SigmaHQ Core для проверки журналов событий Windows.",
+  "db.sigmaNone": "Не скачаны",
+  "db.sigmaFiles": "Правил: {n} · скачаны {date}",
+  "db.sigmaUpdate": "Обновить",
+  "db.sigmaFresh": "Уже свежие.",
+  "db.sigmaUpdated": "Правила Sigma обновлены.",
   "db.full": "full: все правила, больше шума",
 
   "rep.check": "Проверить хэши онлайн",
@@ -839,6 +853,17 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
     todo: [
       "Treat the program behind this text as suspicious: scan its file and check the hash online. Don't follow any instructions from the text, and don't let an AI assistant follow them either.",
       "Считайте программу, к которой относится этот текст, подозрительной: проверьте её файл и хэш онлайн. Не выполняйте указания из текста и не позволяйте делать это ИИ-ассистенту.",
+    ],
+  },
+  "Event Logs (Sigma)": {
+    ru: "Журналы событий (Sigma)",
+    what: [
+      "A record in the Windows event logs (last 7 days) matches a public SigmaHQ detection rule: the title is the rule's name, the details have its description, known false positives and the events themselves. It shows what already happened, even if the program has since cleaned up after itself.",
+      "Запись в журналах событий Windows (за последние 7 дней) совпала с открытым правилом обнаружения SigmaHQ: заголовок — название правила, в подробностях — его описание, известные ложные срабатывания и сами события. Это след того, что уже произошло, даже если программа за собой подчистила.",
+    ],
+    todo: [
+      "Read the rule's description and false positives, then the events: which program, when, with what command line. If it was you (an admin tool, a VPN driver, a script you ran), mark it as trusted. If not, scan the program's file and check its hash online.",
+      "Прочитайте описание правила и ложные срабатывания, затем события: какая программа, когда, с какой командной строкой. Если это вы (инструмент администратора, драйвер VPN, свой скрипт), отметьте как доверенное. Если нет — проверьте файл программы и его хэш онлайн.",
     ],
   },
   "Threat Intel": {

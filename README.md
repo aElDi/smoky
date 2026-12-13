@@ -78,6 +78,7 @@ It doesn't sit in the background: run it when you want to check the system or a 
 
 - **Defender:** real-time protection, tamper protection, signature age, exclusions. If a third-party antivirus is registered in Security Center, Defender being off isn't flagged.
 - **Event logs, last 24 hours:** password brute force, new user accounts, security log cleared, summary of key events.
+- **Event logs with Sigma rules, last 7 days:** the Windows event logs (Security, System, PowerShell, Defender, Task Scheduler, Sysmon if installed and more) are checked against the [SigmaHQ](https://github.com/SigmaHQ/sigma) Core package, about 1,100 high and critical rules. This catches what already happened even if the program cleaned up after itself: encoded PowerShell, hacktool services, cleared logs, Defender detections. Critical rules are ALERT, high are WARN; each finding names the rule, its authors and known false positives, with up to 20 events. Download the rules with `update-sigma` or the button on the Overview page; the converter comes from [Chainsaw](https://github.com/WithSecureLabs/chainsaw). Without Sysmon, process rules use event 4688, which Windows doesn't record by default: the summary finding says what your logs don't record. Set the window and turn off noisy rules in `[sigma]` of the rules file; `--no-sigma` skips the step.
 - **Configuration:** RDP and NLA, members of the Administrators group, the built-in Administrator, Windows Firewall profiles (aware of third-party firewalls) and inbound-allow rules for programs in Temp, Downloads and AppData.
 
 ### 🕰️ What changed since last time
@@ -356,6 +357,7 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 - **[MITRE ATT&CK](https://attack.mitre.org/)** — the technique taxonomy findings are mapped to.
 - **[LOLBAS](https://lolbas-project.github.io/)** — the list of system binaries abused by attackers.
 - **[YARA-X](https://github.com/VirusTotal/yara-x)** (VirusTotal, BSD-3-Clause) — the signature engine of the file scanner.
+- **[SigmaHQ](https://github.com/SigmaHQ/sigma)** — detection rules for event logs (Detection Rule License 1.1); downloaded by `update-sigma`, not part of the repository. **[Chainsaw](https://github.com/WithSecureLabs/chainsaw)** (WithSecure Labs, GPL-3.0) — the Sigma-to-tau converter smoky's is adapted from, and **[tau-engine](https://github.com/countercept/tau-engine)** (MIT) — the rule engine.
 - **[YARA Forge](https://github.com/YARAHQ/yara-forge)** (YARAHQ) — curated YARA rule packages; they are downloaded by `update-rules` and are not part of the repository, every rule keeps its author's license.
 - **[ClamAV](https://www.clamav.net)** (Cisco Talos, GPL-2.0) — the optional second engine. The installer and the portable build ship its unmodified `clamd` and `freshclam` next to smoky; smoky runs them as separate programs and doesn't link libclamav (see `NOTICE`).
 - **[MalwareBazaar](https://bazaar.abuse.ch)** (abuse.ch) and **[VirusTotal](https://www.virustotal.com)** — hash reputation with the user's own keys.

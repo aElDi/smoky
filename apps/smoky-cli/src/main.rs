@@ -42,6 +42,9 @@ enum Command {
         /// Не проверять память процессов сигнатурами YARA
         #[arg(long)]
         no_memory: bool,
+        /// Не проверять журналы событий правилами Sigma
+        #[arg(long)]
+        no_sigma: bool,
     },
     /// Проверить файлы и папки сигнатурами YARA
     Scan {
@@ -102,6 +105,9 @@ enum Command {
     /// Скачать или обновить базу ClamAV из комплекта smoky (freshclam,
     /// около 110 МБ в первый раз; прокси — из настроек)
     UpdateClamav,
+    /// Скачать правила Sigma (пакет Core SigmaHQ) для проверки журналов
+    /// событий Windows
+    UpdateSigma,
     /// Карантин: список, восстановление, удаление
     Quarantine {
         #[command(subcommand)]
@@ -166,6 +172,7 @@ fn triage(
     rules: Option<PathBuf>,
     no_baseline: bool,
     no_memory: bool,
+    no_sigma: bool,
 ) -> Result<i32, String> {
     println!(
         "{}",
@@ -186,6 +193,7 @@ fn triage(
         out_dir,
         no_baseline,
         no_memory,
+        no_sigma,
         cancel: None,
     };
     let res = smoky_app::triage(&opts, &mut |i, n, what| {
@@ -419,6 +427,29 @@ fn update_ioc(out: &Out) -> Result<(), String> {
     Ok(())
 }
 
+fn update_sigma(out: &Out) -> Result<(), String> {
+    let u = smoky_app::update_sigma(&mut |m| println!("{}", out.paint("36", m)))?;
+    let what = if u.up_to_date {
+        "правила Sigma уже свежие"
+    } else {
+        "правила Sigma обновлены"
+    };
+    println!(
+        "{}",
+        out.paint(
+            "1;32",
+            &format!(
+                "Готово: {what} — SigmaHQ {} {}, правил {} → {}",
+                u.info.package,
+                u.info.tag,
+                u.info.files,
+                smoky_app::paths::sigma_dir().display()
+            )
+        )
+    );
+    Ok(())
+}
+
 fn update_clamav(out: &Out) -> Result<(), String> {
     let p = smoky_app::paths::clamav();
     println!("ClamAV: {} → {}", p.engine.display(), p.db.display());
@@ -494,7 +525,8 @@ fn main() -> ExitCode {
             rules,
             no_baseline,
             no_memory,
-        } => match triage(&out, out_dir, rules, no_baseline, no_memory) {
+            no_sigma,
+        } => match triage(&out, out_dir, rules, no_baseline, no_memory, no_sigma) {
             Ok(code) => ExitCode::from(code as u8),
             Err(e) => {
                 eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));
@@ -564,6 +596,13 @@ fn main() -> ExitCode {
             }
         },
         Command::UpdateIoc => match update_ioc(&out) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));
+                ExitCode::from(3)
+            }
+        },
+        Command::UpdateSigma => match update_sigma(&out) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));

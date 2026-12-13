@@ -70,6 +70,33 @@ struct RawRules {
     pe: Option<RawPe>,
     #[serde(default)]
     scripts: Option<RawScripts>,
+    /// Нет в своём `rules.toml` — берём из встроенных правил.
+    #[serde(default)]
+    sigma: Option<SigmaRules>,
+}
+
+/// Проверка журналов правилами Sigma.
+#[derive(Debug, Clone, Deserialize)]
+pub struct SigmaRules {
+    /// За сколько дней читать журналы.
+    #[serde(default = "default_sigma_window")]
+    pub window_days: u32,
+    /// id правил Sigma, которые не применять (шумят на этой машине).
+    #[serde(default)]
+    pub skip_ids: Vec<String>,
+}
+
+fn default_sigma_window() -> u32 {
+    7
+}
+
+impl Default for SigmaRules {
+    fn default() -> Self {
+        Self {
+            window_days: default_sigma_window(),
+            skip_ids: Vec::new(),
+        }
+    }
 }
 
 /// Обманчивые имена файлов: двойное расширение и RLO.
@@ -362,6 +389,7 @@ pub struct Rules {
     pub critical_event_ids: Vec<u32>,
     pub mitre: Vec<MitreRule>,
     pub fim: FimRules,
+    pub sigma: SigmaRules,
     pub files: FileNameRules,
     pub pe: PeRules,
     pub scripts: ScriptRules,
@@ -500,6 +528,10 @@ impl Rules {
             max_signature_age_days: raw.defense.max_signature_age_days,
             critical_event_ids: raw.events.critical_ids,
             mitre: raw.mitre,
+            sigma: match raw.sigma {
+                Some(s) => s,
+                None => builtin_sigma(),
+            },
             fim: match raw.fim {
                 Some(f) => f,
                 None => builtin_fim(),
@@ -606,6 +638,17 @@ fn builtin_fim() -> FimRules {
     }
     toml::from_str::<OnlyFim>(DEFAULT_RULES)
         .map(|o| o.fim)
+        .unwrap_or_default()
+}
+
+fn builtin_sigma() -> SigmaRules {
+    #[derive(Deserialize)]
+    struct OnlySigma {
+        #[serde(default)]
+        sigma: SigmaRules,
+    }
+    toml::from_str::<OnlySigma>(DEFAULT_RULES)
+        .map(|o| o.sigma)
         .unwrap_or_default()
 }
 
@@ -739,6 +782,15 @@ mod tests {
         assert!(!custom.contains("[fim]"));
         let r = Rules::parse(&custom).unwrap();
         assert!(!r.fim.files.is_empty());
+    }
+
+    #[test]
+    fn sigma_section_defaults() {
+        let r = Rules::builtin();
+        assert_eq!(r.sigma.window_days, 7);
+        let custom = DEFAULT_RULES.split("\n[sigma]").next().unwrap().to_string();
+        let r = Rules::parse(&custom).unwrap();
+        assert_eq!(r.sigma.window_days, 7);
     }
 
     #[test]

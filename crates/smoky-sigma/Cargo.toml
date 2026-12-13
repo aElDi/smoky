@@ -1,0 +1,18 @@
+[package]
+name = "smoky-sigma"
+description = "smoky — Sigma-правила для журналов событий Windows (движок tau-engine, конвертер из Chainsaw)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1"
+base64 = "0.22"
+regex.workspace = true
+serde.workspace = true
+serde_yaml = "0.9"
+tau-engine = { version = "1.16", features = ["core"] }
+walkdir.workspace = true

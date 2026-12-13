@@ -78,6 +78,7 @@
 
 - **Defender:** защита в реальном времени, защита от изменений, возраст баз, исключения. Если в Центре безопасности есть сторонний антивирус, выключенный Defender не считается проблемой.
 - **Журналы за 24 часа:** перебор паролей, новые учётные записи, очистка журнала безопасности, сводка важных событий.
+- **Журналы с правилами Sigma, за 7 дней:** журналы Windows (Security, System, PowerShell, Defender, планировщик заданий, Sysmon, если он есть, и другие) проверяются пакетом [SigmaHQ](https://github.com/SigmaHQ/sigma) Core — около 1100 правил уровня high и critical. Так видно то, что уже произошло, даже если программа за собой подчистила: закодированный PowerShell, службы хакерских утилит, очистку журналов, срабатывания Defender. Правила critical дают ALERT, high — WARN; в находке название правила, авторы, известные ложные срабатывания и до 20 событий. Правила скачиваются командой `update-sigma` или кнопкой на «Обзоре»; конвертер взят из [Chainsaw](https://github.com/WithSecureLabs/chainsaw). Без Sysmon правила о процессах опираются на событие 4688, которое Windows по умолчанию не пишет: сводная находка показывает, чего ваши журналы не записывают. Окно и отключение шумных правил — в секции `[sigma]` файла правил; `--no-sigma` пропускает этот шаг.
 - **Конфигурация:** RDP и NLA, состав группы «Администраторы», встроенный Administrator, профили Windows Firewall (с учётом сторонних фаерволов) и разрешающие входящие правила для программ из Temp, Downloads и AppData.
 
 ### 🕰️ Что изменилось с прошлого раза
@@ -356,6 +357,7 @@ pwsh -File .\scripts\build-portable.ps1
 - **[MITRE ATT&CK](https://attack.mitre.org/)** — классификация техник, к которым привязаны находки.
 - **[LOLBAS](https://lolbas-project.github.io/)** — список системных программ, которыми злоупотребляют атакующие.
 - **[YARA-X](https://github.com/VirusTotal/yara-x)** (VirusTotal, BSD-3-Clause) — движок сигнатур сканера.
+- **[SigmaHQ](https://github.com/SigmaHQ/sigma)** — правила обнаружения по журналам (Detection Rule License 1.1); скачиваются командой `update-sigma` и не входят в репозиторий. **[Chainsaw](https://github.com/WithSecureLabs/chainsaw)** (WithSecure Labs, GPL-3.0) — из него взят конвертер Sigma в tau, и **[tau-engine](https://github.com/countercept/tau-engine)** (MIT) — движок правил.
 - **[YARA Forge](https://github.com/YARAHQ/yara-forge)** (YARAHQ) — отобранные пакеты правил YARA; скачиваются командой `update-rules` и не входят в репозиторий, у каждого правила своя лицензия автора.
 - **[ClamAV](https://www.clamav.net)** (Cisco Talos, GPL-2.0) — второй движок по желанию. Установщик и портативная сборка кладут рядом со smoky его неизменённые `clamd` и `freshclam`; smoky запускает их отдельными программами и не линкует libclamav (см. `NOTICE`).
 - **[MalwareBazaar](https://bazaar.abuse.ch)** (abuse.ch) и **[VirusTotal](https://www.virustotal.com)** — репутация хэшей по ключам пользователя.

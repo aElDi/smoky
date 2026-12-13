@@ -99,6 +99,8 @@ pub struct TriageOptions {
     pub no_baseline: bool,
     /// Не проверять память процессов сигнатурами.
     pub no_memory: bool,
+    /// Не проверять журналы событий правилами Sigma.
+    pub no_sigma: bool,
     /// Флаг отмены: проверяется между шагами.
     pub cancel: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
 }
@@ -131,7 +133,8 @@ pub fn triage(
 
     // Сбор идёт своими шагами; хэши файлов и память процессов — ещё по
     // шагу в конце
-    let extra = usize::from(!opts.no_memory) + usize::from(!opts.no_baseline);
+    let extra =
+        usize::from(!opts.no_memory) + usize::from(!opts.no_baseline) + usize::from(!opts.no_sigma);
     let mut last = 0;
     let snapshot = smoky_collectors::collect_cancellable(
         &rules,
@@ -157,6 +160,17 @@ pub fn triage(
         &snapshot,
         &smoky_scanner::ioc::load(&paths::ioc_dir()),
     ));
+    if opts.cancelled() {
+        return Err(AppError::Cancelled);
+    }
+    if !opts.no_sigma {
+        progress(
+            last - usize::from(!opts.no_memory) - usize::from(!opts.no_baseline),
+            last,
+            "Checking event logs with Sigma rules",
+        );
+        findings.extend(sigma_findings(&rules, &|| opts.cancelled())?);
+    }
     if opts.cancelled() {
         return Err(AppError::Cancelled);
     }
@@ -208,6 +222,26 @@ pub fn triage(
         report_path,
         snapshot,
     })
+}
+
+/// Журналы событий за `rules.sigma.window_days` дней через скачанный пакет
+/// Sigma. Пакета нет — одна INFO-находка с подсказкой, как его скачать.
+fn sigma_findings(rules: &Rules, cancelled: &dyn Fn() -> bool) -> Result<Vec<Finding>> {
+    let Some(info) = sigma_status() else {
+        return Ok(vec![smoky_analysis::sigma::not_installed()]);
+    };
+    let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
+    let dir = paths::sigma_dir().join("rules").join("windows");
+    let Ok(engine) = smoky_sigma::Engine::load_dir(&dir, &skip) else {
+        return Ok(vec![smoky_analysis::sigma::not_installed()]);
+    };
+    let result = smoky_collectors::events::sigma_scan(&engine, rules.sigma.window_days, cancelled)
+        .ok_or(AppError::Cancelled)?;
+    let package = smoky_analysis::sigma::Package {
+        name: info.package,
+        tag: info.tag,
+    };
+    Ok(smoky_analysis::sigma::findings(&engine, &result, &package))
 }
 
 /// Предупреждения о доверии к окружению процесса с правами.
@@ -392,6 +426,22 @@ pub fn update_ioc(
     let key = s.reputation.malwarebazaar.trim();
     smoky_scanner::ioc::update(&paths::ioc_dir(), (!key.is_empty()).then_some(key), log)
         .map_err(|e| e.to_string())
+}
+
+/// Скачать или обновить правила Sigma (пакет Core SigmaHQ, через прокси
+/// из настроек).
+pub fn update_sigma(
+    log: &mut dyn FnMut(&str),
+) -> std::result::Result<smoky_scanner::sigma_update::SigmaUpdated, String> {
+    // Загрузка настроек задаёт прокси для загрузок
+    let _ = settings::Settings::load();
+    let dir = paths::sigma_dir();
+    smoky_scanner::sigma_update::update(&dir, log).map_err(|e| e.to_string())
+}
+
+/// Установленный пакет Sigma (`version.json`); `None` — не скачан.
+pub fn sigma_status() -> Option<smoky_scanner::sigma_update::SigmaInfo> {
+    smoky_scanner::sigma_update::installed(&paths::sigma_dir())
 }
 
 /// Сколько файлов ClamAV проверяет одновременно.

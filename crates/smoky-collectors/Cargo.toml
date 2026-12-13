@@ -11,6 +11,7 @@ rust-version.workspace = true
 [dependencies]
 smoky-core.workspace = true
 smoky-analysis.workspace = true
+smoky-sigma.workspace = true
 sha2.workspace = true
 hex.workspace = true
 regex.workspace = true

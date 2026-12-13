@@ -64,6 +64,11 @@ pub fn ioc_dir() -> PathBuf {
     data_dir().join("ioc")
 }
 
+/// Правила Sigma (пакет Core SigmaHQ): `rules\windows\…` и `version.json`.
+pub fn sigma_dir() -> PathBuf {
+    data_dir().join("sigma")
+}
+
 /// База сигнатур.
 pub fn signatures_dir() -> PathBuf {
     data_dir().join("signatures")

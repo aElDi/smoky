@@ -10,6 +10,7 @@ rust-version.workspace = true
 
 [dependencies]
 smoky-core.workspace = true
+smoky-sigma.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 regex.workspace = true

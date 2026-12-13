@@ -5,6 +5,7 @@ members = [
     "crates/smoky-analysis",
     "crates/smoky-scanner",
     "crates/smoky-app",
+    "crates/smoky-sigma",
     "apps/smoky-cli",
     "apps/smoky-ui/src-tauri",
 ]
@@ -24,6 +25,7 @@ smoky-collectors = { path = "crates/smoky-collectors" }
 smoky-analysis = { path = "crates/smoky-analysis" }
 smoky-scanner = { path = "crates/smoky-scanner" }
 smoky-app = { path = "crates/smoky-app" }
+smoky-sigma = { path = "crates/smoky-sigma" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 toml = "0.9"

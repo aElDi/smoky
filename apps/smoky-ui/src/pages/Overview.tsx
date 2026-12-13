@@ -1,6 +1,6 @@
-import { useState } from "react";
-import { Activity, Database, FileSearch, Loader2, RefreshCw, ShieldAlert, ShieldCheck, ShieldX, TriangleAlert } from "lucide-react";
-import type { ReportEntry } from "../api";
+import { useEffect, useState } from "react";
+import { Activity, Database, FileSearch, Loader2, RefreshCw, ScrollText, ShieldAlert, ShieldCheck, ShieldX, TriangleAlert } from "lucide-react";
+import { api, errorText, on, type ReportEntry, type SigmaStatus } from "../api";
 import { Counts, ErrorLine } from "../components";
 import { filesWord, formatDate, formatDay, plural, useI18n } from "../i18n";
 import { useNav } from "../nav";
@@ -68,6 +68,69 @@ export function DbCard() {
       {updating && updateLog.length > 0 && (
         <div className="log" aria-live="polite">
           {updateLog[updateLog.length - 1]}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Правила Sigma (SigmaHQ Core) для проверки журналов событий. */
+export function SigmaCard() {
+  const { t, lang, num } = useI18n();
+  const [st, setSt] = useState<SigmaStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [line, setLine] = useState("");
+  const [note, setNote] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api.sigmaStatus().then(setSt).catch((e) => setErr(errorText(e)));
+  }, []);
+  const update = async () => {
+    setBusy(true);
+    setErr(null);
+    setNote("");
+    setLine("");
+    const un = await on.sigmaLog(setLine);
+    try {
+      const s = await api.sigmaUpdate();
+      setSt(s);
+      setNote(s.up_to_date ? t("db.sigmaFresh") : t("db.sigmaUpdated"));
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      un();
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card stack">
+      <div className="row between">
+        <h3 className="row">
+          <ScrollText size={16} aria-hidden /> {t("db.sigma")}
+        </h3>
+        {st?.tag && (
+          <span className="pill tag">
+            {st.package} · {st.tag}
+          </span>
+        )}
+      </div>
+      <div className="muted small">{t("db.sigmaHint")}</div>
+      {st && (
+        <div className="small" style={{ color: st.tag ? "var(--muted)" : "var(--warn)" }}>
+          {st.tag ? t("db.sigmaFiles", { n: num(st.files), date: formatDay(st.downloaded, lang) }) : t("db.sigmaNone")}
+        </div>
+      )}
+      <ErrorLine text={err} />
+      <div className="row">
+        <button className={`btn ${st && !st.tag ? "primary" : ""}`} onClick={update} disabled={busy}>
+          <RefreshCw size={14} className={busy ? "spin" : ""} />
+          {busy ? t("db.updating") : t("db.sigmaUpdate")}
+        </button>
+        {!busy && note && <span className="muted small">{note}</span>}
+      </div>
+      {busy && line && (
+        <div className="log" aria-live="polite">
+          {line}
         </div>
       )}
     </div>
@@ -203,6 +266,7 @@ export function Overview() {
         </div>
 
         <DbCard />
+        <SigmaCard />
       </div>
     </>
   );
