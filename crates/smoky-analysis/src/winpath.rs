@@ -125,8 +125,12 @@ pub fn is_protected_install_dir(path: &str, system_root: &str, program_files: &s
         .iter()
         .any(|f| under(&format!(r"{sr}\microsoft.net\{f}")))
         && !p.contains(r"\temporary asp.net files\");
+    // Обслуживание Windows (служба TrustedInstaller): папкой владеет
+    // TrustedInstaller, администратор писать в неё не может
+    let in_servicing = under(&format!(r"{sr}\servicing"));
     in_system
         || in_dotnet
+        || in_servicing
         || under(&pf)
         || under(&format!("{pf} (x86)"))
         || p.contains(r"\programdata\microsoft\windows defender\platform\")
@@ -213,6 +217,16 @@ mod tests {
         ));
         assert!(!is_protected_install_dir(
             r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\root\x\evil.exe",
+            SR,
+            pf
+        ));
+        assert!(is_protected_install_dir(
+            r"C:\WINDOWS\servicing\TrustedInstaller.exe",
+            SR,
+            pf
+        ));
+        assert!(!is_protected_install_dir(
+            r"C:\Windows\servicingx\evil.exe",
             SR,
             pf
         ));

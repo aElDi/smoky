@@ -4,6 +4,15 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Triage reports threats Defender is set to allow ("Allow on device", or the same setting made by malware with administrator rights, or by group policy). Such a rule lets through every file Defender detects under that name, not just one. Malware names (Trojan, PWS, Backdoor, Ransom and so on) are an ALERT, other names and unnamed IDs a WARN. New allowed threats also show up in "what changed since last time". The registry key is read without administrator rights; threat names need them.
+
+### Fixed
+
+- The TrustedInstaller service (`C:\Windows\servicing\TrustedInstaller.exe`) is no longer reported as suspicious: `C:\Windows\servicing` counts as a protected folder.
+- "What changed since last time" no longer lists every per-user service (`CDPUserSvc_9aec1` and the like) as removed and added again after a reboot: their random suffix is ignored. Older baselines are compared the same way.
+
 ## [0.2.0] — 2026-12-13
 
 ### Security

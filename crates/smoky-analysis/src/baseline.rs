@@ -21,6 +21,7 @@ const PERSISTENCE_CATEGORIES: &[&str] = &[
     "IFEO",
     "Winlogon",
     "DefenderExclusions",
+    "DefenderAllowedThreats",
     "LocalAdmins",
     "FirewallProfiles",
 ];
@@ -52,7 +53,7 @@ impl Baseline {
             Box::new(
                 s.services
                     .iter()
-                    .map(|v| format!("{}|{}|{}", v.name, v.path_name, v.start_name)),
+                    .map(|v| service_key(&format!("{}|{}|{}", v.name, v.path_name, v.start_name))),
             ),
         );
         put(
@@ -161,6 +162,14 @@ impl Baseline {
                 ),
             );
         }
+        put(
+            "DefenderAllowedThreats",
+            Box::new(
+                d.allowed_threats
+                    .iter()
+                    .map(|t| format!("{}|{}|{}", t.source, t.id, t.name)),
+            ),
+        );
         put("LocalAdmins", Box::new(d.local_admins.iter().cloned()));
         put(
             "FirewallProfiles",
@@ -178,11 +187,33 @@ impl Baseline {
     }
 }
 
+/// Экземпляр пользовательской службы (`CDPUserSvc_9aec1`): Windows
+/// создаёт его на каждый вход со случайным суффиксом и без учётной записи
+/// запуска. Суффикс меняется с перезагрузкой, поэтому сравниваем по
+/// шаблону `CDPUserSvc_*`. Ключ — `имя|путь|учётная запись`.
+fn service_key(key: &str) -> String {
+    let mut parts = key.splitn(3, '|');
+    let (Some(name), Some(path), Some(account)) = (parts.next(), parts.next(), parts.next()) else {
+        return key.to_string();
+    };
+    match name.rsplit_once('_') {
+        Some((base, suffix))
+            if account.is_empty()
+                && !base.is_empty()
+                && (4..=8).contains(&suffix.len())
+                && suffix.bytes().all(|b| b.is_ascii_hexdigit()) =>
+        {
+            format!("{base}_*|{path}|")
+        }
+        _ => key.to_string(),
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct Change<'a> {
     category: &'a str,
-    added: Vec<&'a String>,
-    removed: Vec<&'a String>,
+    added: Vec<String>,
+    removed: Vec<String>,
 }
 
 /// Сравнить текущий снимок с прошлым. `previous = None` — первый запуск.
@@ -207,8 +238,14 @@ pub fn diff(previous: Option<&Baseline>, current: &Baseline) -> Finding {
         let Some(before) = old.items.get(cat) else {
             continue;
         };
-        let added: Vec<_> = now.difference(before).collect();
-        let removed: Vec<_> = before.difference(now).collect();
+        // Старые baseline.json хранят службы с суффиксами — приводим к шаблону
+        let before: BTreeSet<String> = if cat == "Services" {
+            before.iter().map(|k| service_key(k)).collect()
+        } else {
+            before.clone()
+        };
+        let added: Vec<String> = now.difference(&before).cloned().collect();
+        let removed: Vec<String> = before.difference(now).cloned().collect();
         if !added.is_empty() || !removed.is_empty() {
             changes.push(Change {
                 category: cat,
@@ -274,6 +311,48 @@ mod tests {
             state: TcpState::Listen,
         });
         s
+    }
+
+    #[test]
+    fn per_user_service_suffix_ignored() {
+        use smoky_core::snapshot::ServiceInfo;
+        let svc = |name: &str, account: &str| ServiceInfo {
+            name: name.into(),
+            path_name: r"C:\WINDOWS\system32\svchost.exe -k UnistackSvcGroup".into(),
+            start_name: account.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            service_key(r"CDPUserSvc_9aec1|C:\x.exe|"),
+            r"CDPUserSvc_*|C:\x.exe|"
+        );
+        // С учётной записью или не шестнадцатеричный суффикс — как есть
+        assert_eq!(
+            service_key("my_beef|p|LocalSystem"),
+            "my_beef|p|LocalSystem"
+        );
+        assert_eq!(service_key("my_svc|p|"), "my_svc|p|");
+
+        let mut s = snap();
+        s.services = vec![svc("CDPUserSvc_9aec1", "")];
+        // Старый baseline.json — с суффиксом, как до исправления
+        let mut old = Baseline::from_snapshot(&s);
+        old.items.insert(
+            "Services".into(),
+            [
+                r"CDPUserSvc_9aec1|C:\WINDOWS\system32\svchost.exe -k UnistackSvcGroup|"
+                    .to_string(),
+            ]
+            .into(),
+        );
+        s.services = vec![svc("CDPUserSvc_9c2a4", "")];
+        let f = diff(Some(&old), &Baseline::from_snapshot(&s));
+        assert_eq!(f.severity, Severity::Info, "{}", f.message);
+
+        // Новая служба с учётной записью — по-прежнему изменение
+        s.services.push(svc("evil_1234", "LocalSystem"));
+        let f = diff(Some(&old), &Baseline::from_snapshot(&s));
+        assert_eq!(f.severity, Severity::Warn);
     }
 
     #[test]
