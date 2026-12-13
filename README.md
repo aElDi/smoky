@@ -374,6 +374,10 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 - **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
 - **winget** (`winget install smoky`): in progress.
+- **Scheduled check.** A scheduled task rather than a service: a quiet weekly triage that notifies only about new ALERTs. "What changed since last time" and file integrity are only as good as how often smoky runs.
+- **Export for a specialist.** One zip with the report, hashes of the findings and the relevant event logs, for asking for help on a forum or from someone who does incident response.
+- **Self-check.** Compare the installed files with `SHA256SUMS.txt` of the release, and notice when the downloaded rule packages were removed or changed: malware running as the user could otherwise blind the checks.
+- **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 
 ## 🙏 Acknowledgements
