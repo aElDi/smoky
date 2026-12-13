@@ -252,6 +252,7 @@ fn summary(engine: &Engine, result: &ScanResult, package: &Package, matched: usi
     if !gaps.is_empty() {
         msg.push_str("; not logged: ");
         msg.push_str(&gaps.join(", "));
+        msg.push_str(" (the app turns this on in Settings → Windows logging)");
     }
     Finding::new(CAT, Severity::Info, msg).with_data(json!({
         "package": package,

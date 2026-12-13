@@ -12,6 +12,7 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
         Some(elevated::WORKER_FLAG) => std::process::exit(elevated::worker(&args[1..])),
+        Some(elevated::AUDIT_FLAG) => std::process::exit(elevated::audit_worker(&args[1..])),
         // Для установщика: язык пункта меню — вторым аргументом
         Some(shell::REGISTER_FLAG) => {
             let lang = args.get(1).map(String::as_str).unwrap_or("en");
@@ -73,6 +74,9 @@ fn main() {
             commands::sigma_update,
             commands::update_status,
             commands::update_check,
+            commands::audit_status,
+            commands::audit_apply,
+            commands::audit_revert,
             commands::mcp_status,
             commands::mcp_connect,
             commands::mcp_disconnect,

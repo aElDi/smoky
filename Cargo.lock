@@ -5087,6 +5087,7 @@ dependencies = [
  "thiserror 2.0.21",
  "walkdir",
  "windows 0.62.2",
+ "winreg 0.55.0",
 ]
 
 [[package]]

@@ -151,6 +151,10 @@ export const api = {
   updateStatus: () => invoke<UpdateStatus>("update_status"),
   /** Проверить новую версию: force — по кнопке, иначе раз в сутки, если не отключено. */
   updateCheck: (force: boolean) => invoke<UpdateStatus>("update_check", { force }),
+  /** Журналирование Windows, нужное правилам Sigma. */
+  auditStatus: () => invoke<AuditStatus>("audit_status"),
+  auditApply: () => invoke<AuditStatus>("audit_apply"),
+  auditRevert: () => invoke<AuditStatus>("audit_revert"),
   mcpStatus: () => invoke<McpStatus>("mcp_status"),
   mcpConnect: () => invoke<void>("mcp_connect"),
   mcpDisconnect: () => invoke<void>("mcp_disconnect"),
@@ -169,6 +173,16 @@ export const api = {
 };
 
 export type KeyService = "malwarebazaar" | "virustotal";
+
+export type AuditKey = "process_creation" | "process_cmdline" | "scriptblock" | "task_audit";
+
+export interface AuditStatus {
+  /** enabled: null — без прав администратора не узнать. */
+  items: { key: AuditKey; enabled: boolean | null }[];
+  /** smoky включал настройки и может вернуть их как было. */
+  can_revert: boolean;
+  applied: string | null;
+}
 
 /** Ключ в окно не приходит: только задан ли он и его последние 4 символа. */
 export interface KeyStatus {

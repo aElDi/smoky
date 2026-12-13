@@ -378,6 +378,90 @@ pub fn run(
     result.unwrap_or_else(|| Err("@triage_no_result".into()))
 }
 
+/// Аргумент, по которому `smoky.exe` включает журналирование или
+/// возвращает его как было: `--audit-worker apply|revert <каталог данных>`.
+pub const AUDIT_FLAG: &str = "--audit-worker";
+
+/// Исполнитель настроек журналирования (уже с правами администратора).
+pub fn audit_worker(args: &[String]) -> i32 {
+    let (Some(action), Some(data_dir)) = (args.first(), args.get(1)) else {
+        return 2;
+    };
+    // Копия прежних значений — в каталоге данных окна
+    std::env::set_var("SMOKY_DATA_DIR", data_dir);
+    let res = match action.as_str() {
+        "apply" => smoky_app::audit::apply(),
+        "revert" => smoky_app::audit::revert(),
+        _ => return 2,
+    };
+    i32::from(res.is_err())
+}
+
+/// Включить журналирование (`apply`) или вернуть как было (`revert`): с
+/// правами — сразу, без прав — копией `smoky.exe` через UAC.
+#[cfg(windows)]
+pub fn run_audit(action: &str) -> Result<(), String> {
+    use windows::core::{HSTRING, PCWSTR};
+    use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, WAIT_OBJECT_0};
+    use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
+    use windows::Win32::UI::Shell::{
+        ShellExecuteExW, SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
+
+    if smoky_collectors::system::is_admin() {
+        return match action {
+            "apply" => smoky_app::audit::apply(),
+            _ => smoky_app::audit::revert(),
+        }
+        .map_err(|e| format!("@audit_failed|{e}"));
+    }
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let params = format!(
+        "{AUDIT_FLAG} {action} {}",
+        quote(&smoky_app::paths::data_dir())
+    );
+    let verb = HSTRING::from("runas");
+    let file = HSTRING::from(exe.as_os_str());
+    let params = HSTRING::from(params);
+    let mut info = SHELLEXECUTEINFOW {
+        cbSize: std::mem::size_of::<SHELLEXECUTEINFOW>() as u32,
+        fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
+        lpVerb: PCWSTR(verb.as_ptr()),
+        lpFile: PCWSTR(file.as_ptr()),
+        lpParameters: PCWSTR(params.as_ptr()),
+        nShow: SW_HIDE.0,
+        ..Default::default()
+    };
+    // SAFETY: строки живут до конца вызова.
+    if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
+        return Err(if e.code() == ERROR_CANCELLED.to_hresult() {
+            "@audit_uac_cancelled".into()
+        } else {
+            format!("@uac_failed|{e}")
+        });
+    }
+    // SAFETY: хэндл процесса открыт (SEE_MASK_NOCLOSEPROCESS) и закрывается здесь.
+    unsafe {
+        let finished = WaitForSingleObject(info.hProcess, 120_000) == WAIT_OBJECT_0;
+        let mut code = 1u32;
+        let _ = GetExitCodeProcess(info.hProcess, &mut code);
+        let _ = CloseHandle(info.hProcess);
+        if !finished {
+            return Err("@audit_failed|timeout".into());
+        }
+        if code != 0 {
+            return Err(format!("@audit_failed|exit code {code}"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(not(windows))]
+pub fn run_audit(_action: &str) -> Result<(), String> {
+    Err("@windows_only".into())
+}
+
 #[cfg(not(windows))]
 pub fn run(
     _no_baseline: bool,

@@ -2,8 +2,17 @@
 // ИИ-ассистент, доверенное. Всё сохраняется сразу.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Eye, EyeOff, Loader2, Trash2 } from "lucide-react";
-import { api, errorText, on, type ClamInfo, type KeyService, type McpStatus, type ShellStatus } from "../api";
+import { CircleCheck, CircleHelp, CircleX, Eye, EyeOff, Loader2, Trash2 } from "lucide-react";
+import {
+  api,
+  errorText,
+  on,
+  type AuditStatus,
+  type ClamInfo,
+  type KeyService,
+  type McpStatus,
+  type ShellStatus,
+} from "../api";
 import { ConfirmDialog, ErrorLine, LinkButton, SavedMark, verdictView } from "../components";
 import { formatDay, plural, useI18n, type Lang } from "../i18n";
 import { useStore } from "../store";
@@ -34,6 +43,9 @@ export function Settings() {
         </Section>
         <Section id="clamav" title={t("settings.clamav")}>
           <ClamavSettings />
+        </Section>
+        <Section id="logging" title={t("settings.logging")}>
+          <AuditSettings />
         </Section>
         <Section id="network" title={t("settings.network")}>
           <NetworkSettings />
@@ -500,6 +512,75 @@ function ClamDbUpdate({ hasDb, onDone }: { hasDb: boolean; onDone: (f: ClamInfo 
 }
 
 /** Прокси для всех загрузок: правила YARA, база ClamAV, проверка хэшей. */
+/** Журналирование Windows для правил Sigma: включить и вернуть как было. */
+function AuditSettings() {
+  const { t, lang } = useI18n();
+  const [st, setSt] = useState<AuditStatus | null>(null);
+  const [busy, setBusy] = useState<"apply" | "revert" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
+  useEffect(() => {
+    api.auditStatus().then(setSt).catch((e) => setErr(errorText(e)));
+  }, []);
+  const run = async (what: "apply" | "revert") => {
+    setBusy(what);
+    setErr(null);
+    try {
+      setSt(await (what === "apply" ? api.auditApply() : api.auditRevert()));
+      setSaved((n) => n + 1);
+    } catch (e) {
+      setErr(errorText(e));
+      api.auditStatus().then(setSt).catch(() => {});
+    } finally {
+      setBusy(null);
+    }
+  };
+  const allOn = st?.items.every((i) => i.enabled === true) ?? false;
+  return (
+    <div className="stack">
+      <div className="muted small">{t("settings.loggingHint")}</div>
+      {st && (
+        <ul className="audit-list">
+          {st.items.map((i) => (
+            <li key={i.key}>
+              {i.enabled === true ? (
+                <CircleCheck size={16} style={{ color: "var(--clean)" }} aria-label={t("settings.auditOn")} />
+              ) : i.enabled === false ? (
+                <CircleX size={16} style={{ color: "var(--warn)" }} aria-label={t("settings.auditOff")} />
+              ) : (
+                <CircleHelp size={16} className="muted" aria-label={t("settings.auditUnknown")} />
+              )}
+              <div>
+                <div>{t(`settings.audit.${i.key}`)}</div>
+                <div className="muted small">{t(`settings.audit.${i.key}Hint`)}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {st?.items.some((i) => i.enabled === null) && <div className="muted small">{t("settings.auditUnknownHint")}</div>}
+      <ErrorLine text={err} />
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button className={`btn ${allOn ? "" : "primary"}`} onClick={() => run("apply")} disabled={busy !== null || !st}>
+          {busy === "apply" && <Loader2 size={14} className="spin" />}
+          {t("settings.auditApply")}
+        </button>
+        {st?.can_revert && (
+          <button className="btn ghost" onClick={() => run("revert")} disabled={busy !== null}>
+            {busy === "revert" && <Loader2 size={14} className="spin" />}
+            {t("settings.auditRevert")}
+          </button>
+        )}
+        <SavedMark show={saved} />
+      </div>
+      {st?.can_revert && st.applied && (
+        <div className="muted small">{t("settings.auditApplied", { date: formatDay(st.applied, lang) })}</div>
+      )}
+      <div className="muted small">{t("settings.auditUac")}</div>
+    </div>
+  );
+}
+
 function NetworkSettings() {
   const { t } = useI18n();
   const { settings, saveSettings } = useStore();

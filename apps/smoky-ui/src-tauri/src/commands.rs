@@ -759,6 +759,32 @@ pub async fn update_check(force: bool) -> Res<smoky_app::app_update::UpdateStatu
     blocking(move || Ok(smoky_app::app_update::check(force))).await
 }
 
+/// Что из журналирования Windows включено (для правил Sigma).
+#[tauri::command]
+pub async fn audit_status() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| Ok(smoky_app::audit::status())).await
+}
+
+/// Включить журналирование для правил Sigma (через UAC, если нет прав).
+#[tauri::command]
+pub async fn audit_apply() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| {
+        crate::elevated::run_audit("apply")?;
+        Ok(smoky_app::audit::status())
+    })
+    .await
+}
+
+/// Вернуть журналирование как было до «Включить».
+#[tauri::command]
+pub async fn audit_revert() -> Res<smoky_app::audit::AuditStatus> {
+    blocking(|| {
+        crate::elevated::run_audit("revert")?;
+        Ok(smoky_app::audit::status())
+    })
+    .await
+}
+
 /// Флаг запуска MCP-сервера: `smoky.exe --mcp`.
 pub const MCP_FLAG: &str = "--mcp";
 
