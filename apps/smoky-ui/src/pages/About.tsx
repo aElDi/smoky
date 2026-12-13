@@ -1,7 +1,10 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { useState } from "react";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { ArrowUpCircle, CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
 import logo from "../assets/logo.png";
-import { LinkButton } from "../components";
-import { useI18n } from "../i18n";
+import { errorText } from "../api";
+import { ErrorLine, LinkButton } from "../components";
+import { formatDate, useI18n } from "../i18n";
 import { useStore } from "../store";
 
 const REPO = "https://github.com/digital-bombyx/smoky";
@@ -48,6 +51,72 @@ export function About() {
           <LinkButton href="https://v2.tauri.app/">Tauri</LinkButton>
         </div>
       </div>
+      <Updates />
     </>
+  );
+}
+
+/** Новая версия smoky: автопроверка раз в сутки, кнопка и ссылка на релиз. */
+function Updates() {
+  const { t, lang } = useI18n();
+  const { appUpdate: st, appUpdateBusy: busy, checkAppUpdate, setAppUpdateAuto, settings } = useStore();
+  const [err, setErr] = useState<string | null>(null);
+  const auto = settings?.updates.auto_check ?? st?.auto_check ?? true;
+  const check = async () => {
+    setErr(null);
+    try {
+      await checkAppUpdate();
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+  const toggle = async (on: boolean) => {
+    setErr(null);
+    try {
+      await setAppUpdateAuto(on);
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+  return (
+    <div className="card stack" style={{ marginTop: 16 }}>
+      <h3 className="row">
+        <RefreshCw size={16} aria-hidden /> {t("update.title")}
+      </h3>
+      {st?.newer && st.latest ? (
+        <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <span className="row" style={{ gap: 6, color: "var(--clean)" }}>
+            <ArrowUpCircle size={16} aria-hidden />
+            {t("update.newer", { version: st.latest.version, current: st.current })}
+          </span>
+          <button className="btn primary" onClick={() => openUrl(st.latest!.url).catch(() => {})}>
+            <ExternalLink size={14} aria-hidden /> {t("update.open")}
+          </button>
+        </div>
+      ) : (
+        st?.latest &&
+        !st.error && (
+          <div className="row" style={{ gap: 6 }}>
+            <CheckCircle2 size={16} style={{ color: "var(--clean)" }} aria-hidden /> {t("update.latest")}
+          </div>
+        )
+      )}
+      <div className="muted small">
+        {st?.checked ? t("update.checked", { date: formatDate(st.checked, lang) }) : t("update.never")}
+      </div>
+      {st?.error && <ErrorLine text={t("update.failed", { error: st.error })} />}
+      <ErrorLine text={err} />
+      <div className="row" style={{ gap: 14, flexWrap: "wrap" }}>
+        <button className="btn" onClick={check} disabled={busy}>
+          <RefreshCw size={14} className={busy ? "spin" : ""} />
+          {busy ? t("update.checking") : t("update.check")}
+        </button>
+        <label className="check">
+          <input type="checkbox" checked={auto} disabled={!settings} onChange={(e) => toggle(e.target.checked)} />
+          {t("update.auto")}
+        </label>
+      </div>
+      <div className="muted small">{t("update.hint")}</div>
+    </div>
   );
 }

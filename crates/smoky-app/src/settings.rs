@@ -28,6 +28,26 @@ pub struct Settings {
     /// Сеть: прокси для загрузок.
     #[serde(default)]
     pub network: NetworkSettings,
+    /// Проверка новой версии smoky.
+    #[serde(default)]
+    pub updates: UpdateSettings,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateSettings {
+    /// Раз в сутки спрашивать GitHub о новой версии. Включено по умолчанию.
+    #[serde(default = "enabled")]
+    pub auto_check: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self { auto_check: true }
+    }
+}
+
+fn enabled() -> bool {
+    true
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -242,6 +262,18 @@ mod tests {
         assert!(!Settings::load_from(&p).auto_lookup);
         assert!(d.join("settings.json.broken").is_file());
         let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn update_check_is_on_by_default() {
+        assert!(Settings::default().updates.auto_check);
+        // Старый settings.json без раздела updates и раздел без ключа
+        let s: Settings = serde_json::from_str("{}").unwrap();
+        assert!(s.updates.auto_check);
+        let s: Settings = serde_json::from_str(r#"{"updates":{}}"#).unwrap();
+        assert!(s.updates.auto_check);
+        let s: Settings = serde_json::from_str(r#"{"updates":{"auto_check":false}}"#).unwrap();
+        assert!(!s.updates.auto_check);
     }
 
     #[test]

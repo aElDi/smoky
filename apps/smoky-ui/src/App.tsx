@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   Activity,
+  ArrowUpCircle,
   FileSearch,
   FileText,
   Info,
@@ -29,7 +30,7 @@ export type { Page } from "./nav";
 
 export function App() {
   const { t, num } = useI18n();
-  const { info, triage, scan, quarantineCount, openPaths } = useStore();
+  const { info, triage, scan, quarantineCount, openPaths, appUpdate } = useStore();
   const [target, setTarget] = useState<NavTarget>({ page: "overview" });
   const page = target.page;
   const go = useCallback((to: Page | NavTarget) => setTarget(typeof to === "string" ? { page: to } : to), []);
@@ -91,6 +92,12 @@ export function App() {
                 {!busy && badge ? <span className="pill tag badge">{num(badge)}</span> : null}
               </button>
             ))}
+            {appUpdate?.newer && appUpdate.latest && (
+              <button className="nav-update" onClick={() => go("about")}>
+                <ArrowUpCircle size={14} aria-hidden />
+                {t("update.available", { version: appUpdate.latest.version })}
+              </button>
+            )}
             <div className="spacer" />
             {info && (
               <div className="who">

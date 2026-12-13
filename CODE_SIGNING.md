@@ -28,10 +28,11 @@ Multi-factor authentication is required for everyone with write access to this r
 
 This program will not transfer any information to other networked systems unless specifically requested by the user or the person installing or operating it.
 
-smoky has no telemetry, no accounts and no background service. It connects to the network only for actions the user starts or turns on:
+smoky has no telemetry, no accounts and no background service. It connects to the network only for actions the user starts or turns on, and for a once-a-day check for a new version, which can be turned off:
 
 | Action | Where it goes | What is sent |
 |---|---|---|
+| Check for a new smoky version (on by default, once a day while the app is open, and the button in About; turn off in About → Updates) | GitHub API (`api.github.com`), latest release of this repository | a normal request for release information; nothing is downloaded |
 | Update YARA rules (`update-rules`, button in the app) | GitHub releases of [YARA Forge](https://github.com/YARAHQ/yara-forge) | a normal download request |
 | Update Sigma rules (`update-sigma`, button in the app) | GitHub releases of [SigmaHQ](https://github.com/SigmaHQ/sigma) | a normal download request |
 | Update the ClamAV database (`update-clamav`, button in the app) | ClamAV mirrors (`database.clamav.net`) via the bundled `freshclam` | a normal download request |
