@@ -9,6 +9,10 @@ Thanks for helping. Bug reports, false-positive reports, rules and code are all 
 - **Missed malware or a false positive in a file scan:** give the rule name and the file's SHA-256 and, if it's public, a link to MalwareBazaar or VirusTotal. Don't attach live samples to issues.
 - **Bugs:** give the smoky version, whether you used the installer or the portable build, your Windows version, and the steps to reproduce.
 
+## Working on something from the roadmap
+
+Want to take on an item from the [roadmap](README.md#️-roadmap), or already working on one? Open an issue first, or comment on the existing one: name the item and roughly how you plan to do it. That way the maintainer and other contributors can see it's taken, two people don't build the same thing, and we can agree on the approach before you write much code. If you have to stop, say so in the issue so someone else can pick it up.
+
 ## Building
 
 You need Windows, Rust stable with the MSVC toolchain, and Node.js 20 or newer (CI uses 22).

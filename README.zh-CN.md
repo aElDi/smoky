@@ -387,6 +387,8 @@ pwsh -File .\scripts\build-portable.ps1
 - **社区规则。** 存放 smoky 自己的 YARA 和 Sigma 规则的文件夹，针对用户报告的误报和漏报，并为这两种情况提供 issue 模板。
 - **更多语言。** smoky 目前支持英文和俄文。欢迎以 pull request 的形式贡献翻译，中文界面也非常欢迎：应用的文本，包括每条发现的"这是什么 / 该怎么办"说明，都在 [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx) 中。不知道从哪里开始？开一个 issue，我们会帮忙。
 
+想要实现或已经在实现路线图中的某一项？请为它开一个 issue（见 [CONTRIBUTING.md](CONTRIBUTING.md#working-on-something-from-the-roadmap)），让其他人知道这一项已经有人在做。
+
 ## 🙏 致谢
 
 - **[MITRE ATT&CK](https://attack.mitre.org/)** — 发现所映射的技术分类体系。
