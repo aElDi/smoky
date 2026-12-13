@@ -17,6 +17,8 @@
 ![Rust](https://img.shields.io/badge/Rust-stable-e0103a?style=flat&labelColor=0a0508)
 ![MITRE ATT&CK](https://img.shields.io/badge/MITRE-ATT%26CK-b0179c?style=flat&labelColor=0a0508)
 ![YARA-X](https://img.shields.io/badge/YARA--X-YARA%20Forge-b0179c?style=flat&labelColor=0a0508)
+![ClamAV](https://img.shields.io/badge/ClamAV-optional-b0179c?style=flat&labelColor=0a0508)
+![Sigma](https://img.shields.io/badge/Sigma-SigmaHQ-b0179c?style=flat&labelColor=0a0508)
 ![License](https://img.shields.io/badge/license-GPL--3.0-e0103a?style=flat&labelColor=0a0508)
 [![Claude Code](https://img.shields.io/badge/built%20with-Claude%20Code-d97757?style=flat&labelColor=0a0508)](https://claude.com/claude-code)
 
