@@ -13,6 +13,10 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 - New triage check "AI Manipulation": text addressed to an AI assistant ("ignore previous instructions", "note to AI agents", chat markup like `<|im_start|>` or `[INST]`, "do not report") in process command lines, autoruns, scheduled tasks, services, WMI, startup and USB shortcuts, browser extension names, BITS jobs and Defender exclusions is a WARN. Normal programs don't talk to AI, so the attempt itself is suspicious. The pattern is `patterns.ai_instruction` in the rules.
 
+### Fixed
+
+- The .NET Framework services `FontCache3.0.0.0` (WPF) and `NetTcpPortSharing` are no longer reported as suspicious: `C:\Windows\Microsoft.NET\Framework*` now counts as a protected folder, except `Temporary ASP.NET Files`.
+
 ## [0.1.0] — 2026-12-08
 
 The first release.
