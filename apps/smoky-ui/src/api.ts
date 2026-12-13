@@ -153,6 +153,7 @@ export const api = {
   reportsList: () => invoke<ReportEntry[]>("reports_list"),
   reportLoad: (id: string) => invoke<Report>("report_load", { id }),
   reportDelete: (id: string) => invoke<void>("report_delete", { id }),
+  reportSaveHtml: (path: string, html: string) => invoke<void>("report_save_html", { path, html }),
 };
 
 export type KeyService = "malwarebazaar" | "virustotal";

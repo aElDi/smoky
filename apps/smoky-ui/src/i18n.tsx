@@ -185,6 +185,26 @@ const en = {
   "reports.confirmDeleteText": "The report file will be deleted. This can't be undone.",
   "reports.nothing": "Nothing found",
   "reports.clean": "no problems",
+  "reports.saveHtml": "Save as HTML",
+  "reports.saveHtmlHint": "One file that opens in any browser, easy to send. It contains the computer name, user names, paths and command lines: send it only to someone you trust.",
+  "reports.savedHtml": "Saved",
+  "html.title": "smoky report",
+  "html.intro": "smoky is a free, open-source antivirus and system check for Windows. Findings are hints for a person to check, not verdicts: a warning means \"look at this\", not \"this is a virus\".",
+  "html.date": "Date",
+  "html.computer": "Computer",
+  "html.windows": "Windows",
+  "html.user": "User",
+  "html.admin": "Administrator rights",
+  "html.yes": "yes",
+  "html.no": "no — part of the system was not visible",
+  "html.targets": "What was scanned",
+  "html.ALERT": "Alerts",
+  "html.WARN": "Warnings",
+  "html.INFO": "Information",
+  "html.clean": "No problems found.",
+  "html.trusted": "Marked as trusted by the user",
+  "html.privacy": "This report contains the computer name, user names, file paths and command lines. Passwords and tokens in command lines are masked. Hidden characters are shown as [U+XXXX].",
+  "html.made": "Made with smoky {v}",
 
   "settings.title": "Settings",
   "settings.subtitle": "Changes are saved immediately.",
@@ -477,6 +497,26 @@ const ru: Record<Key, string> = {
   "reports.confirmDeleteText": "Файл отчёта будет удалён. Это нельзя отменить.",
   "reports.nothing": "Ничего не найдено",
   "reports.clean": "без проблем",
+  "reports.saveHtml": "Сохранить в HTML",
+  "reports.saveHtmlHint": "Один файл, который открывается в любом браузере, — его удобно переслать. В нём имя компьютера, имена пользователей, пути и командные строки: отправляйте только тому, кому доверяете.",
+  "reports.savedHtml": "Сохранено",
+  "html.title": "Отчёт smoky",
+  "html.intro": "smoky — бесплатный антивирус и проверка системы для Windows с открытым кодом. Находки — подсказки для человека, а не приговор: «внимание» значит «посмотрите сюда», а не «это вирус».",
+  "html.date": "Дата",
+  "html.computer": "Компьютер",
+  "html.windows": "Windows",
+  "html.user": "Пользователь",
+  "html.admin": "Права администратора",
+  "html.yes": "да",
+  "html.no": "нет — часть системы была не видна",
+  "html.targets": "Что проверяли",
+  "html.ALERT": "Тревоги",
+  "html.WARN": "Внимание",
+  "html.INFO": "Сведения",
+  "html.clean": "Проблем не найдено.",
+  "html.trusted": "Пользователь отметил как доверенное",
+  "html.privacy": "В отчёте есть имя компьютера, имена пользователей, пути к файлам и командные строки. Пароли и токены в командных строках замаскированы. Скрытые символы показаны как [U+XXXX].",
+  "html.made": "Сделано в smoky {v}",
 
   "settings.title": "Настройки",
   "settings.subtitle": "Изменения сохраняются сразу.",
@@ -1003,7 +1043,7 @@ function initialLang(): Lang {
   return navigator.language.toLowerCase().startsWith("ru") ? "ru" : "en";
 }
 
-interface I18n {
+export interface I18n {
   lang: Lang;
   setLang: (l: Lang) => void;
   t: (k: Key, params?: Params) => string;
@@ -1030,6 +1070,12 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     setLangState(l);
   };
   document.documentElement.lang = lang;
+  const value: I18n = { ...translator(lang), setLang };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
+
+/** Переводы для языка без React: для отчёта в HTML и проверок. */
+export function translator(lang: Lang): Omit<I18n, "setLang"> {
   const t = (k: Key, params?: Params) => fill(dicts[lang][k] ?? en[k], params);
   const te = (raw: string | null | undefined) => {
     if (!raw) return "";
@@ -1040,9 +1086,8 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     return t(key, { 0: rest.join("|") });
   };
   const li = lang === "ru" ? 1 : 0;
-  const value: I18n = {
+  return {
     lang,
-    setLang,
     t,
     te,
     tCat: (c) => (lang === "ru" ? categories[c]?.ru ?? c : c),
@@ -1051,7 +1096,6 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     tMitre: (id) => mitre[id]?.[li],
     num: (n) => formatNumber(n, lang),
   };
-  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 
 export function useI18n(): I18n {

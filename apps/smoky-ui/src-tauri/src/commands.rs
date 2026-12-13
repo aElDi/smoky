@@ -425,6 +425,38 @@ pub async fn report_load(id: String) -> Res<Report> {
     blocking(move || reports::load_by_id(&paths::scans_dir(), &id).map_err(|e| e.to_string())).await
 }
 
+/// Больше не пишем: отчёт в HTML — мегабайты, а не сотни.
+const MAX_HTML_BYTES: usize = 64 * 1024 * 1024;
+
+/// Путь подходит для сохранения отчёта в HTML: абсолютный, `.html`/`.htm`.
+/// Окно передаёт путь из диалога «Сохранить», но команда не должна стать
+/// записью чего угодно куда угодно.
+fn html_export_path(path: &str) -> Res<PathBuf> {
+    let p = PathBuf::from(path);
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if !p.is_absolute() || !matches!(ext.as_str(), "html" | "htm") {
+        return Err(format!("not an .html path: {path}"));
+    }
+    Ok(p)
+}
+
+/// Сохранить отчёт, собранный окном в HTML, в файл из диалога «Сохранить».
+#[tauri::command]
+pub async fn report_save_html(path: String, html: String) -> Res<()> {
+    if html.len() > MAX_HTML_BYTES {
+        return Err("report is too large".into());
+    }
+    let p = html_export_path(&path)?;
+    blocking(move || {
+        smoky_scanner::store::write_atomic(&p, html.as_bytes())
+            .map_err(|e| format!("{}: {e}", p.display()))
+    })
+    .await
+}
+
 /// Состояние ключа без самого ключа: в окно ключи не отдаются.
 #[derive(Serialize)]
 pub struct KeyStatus {
@@ -771,6 +803,16 @@ mod tests {
         assert_eq!(s.reputation.malwarebazaar, "mb");
         assert_eq!(s.reputation.virustotal, "vt");
         assert!(s.auto_lookup);
+    }
+
+    #[test]
+    fn html_export_only_to_html_files() {
+        assert!(html_export_path(r"C:\Users\a\Downloads\report.html").is_ok());
+        assert!(html_export_path(r"C:\Users\a\Downloads\report.HTM").is_ok());
+        assert!(html_export_path(r"C:\Users\a\Downloads\report.exe").is_err());
+        assert!(html_export_path(r"C:\Users\a\report.html.lnk").is_err());
+        assert!(html_export_path("report.html").is_err());
+        assert!(html_export_path(r"C:\Users\a\Downloads\html").is_err());
     }
 
     #[test]
