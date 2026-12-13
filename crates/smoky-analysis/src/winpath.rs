@@ -110,15 +110,23 @@ const WRITABLE: &[&str] = &[
 ];
 
 /// Каталоги, куда обычный пользователь писать не может: System32/SysWOW64
-/// (на любой глубине, кроме известных записываемых), Program Files и
-/// платформа Defender. Для служб: бинарник вне этих мест — подозрителен
+/// (на любой глубине, кроме известных записываемых), .NET Framework,
+/// Program Files и платформа Defender. Для служб: бинарник вне этих мест — подозрителен
 /// независимо от учётной записи.
 pub fn is_protected_install_dir(path: &str, system_root: &str, program_files: &str) -> bool {
     let p = normalize(path);
     let pf = normalize(program_files);
     let under = |dir: &str| !dir.is_empty() && p.starts_with(&format!("{dir}\\"));
     let in_system = is_in_system_dirs(path, system_root);
+    // .NET Framework (службы WPF FontCache, NetTcpPortSharing). Кроме
+    // «Temporary ASP.NET Files»: туда пишут веб-приложения
+    let sr = normalize(system_root);
+    let in_dotnet = ["framework", "framework64"]
+        .iter()
+        .any(|f| under(&format!(r"{sr}\microsoft.net\{f}")))
+        && !p.contains(r"\temporary asp.net files\");
     in_system
+        || in_dotnet
         || under(&pf)
         || under(&format!("{pf} (x86)"))
         || p.contains(r"\programdata\microsoft\windows defender\platform\")
@@ -190,6 +198,26 @@ mod tests {
         ));
         assert!(!is_protected_install_dir(
             r"C:\Windows\System32\spool\drivers\color\evil.exe",
+            SR,
+            pf
+        ));
+        assert!(is_protected_install_dir(
+            r"C:\WINDOWS\Microsoft.NET\Framework64\v4.0.30319\SMSvcHost.exe",
+            SR,
+            pf
+        ));
+        assert!(is_protected_install_dir(
+            r"C:\Windows\Microsoft.Net\Framework64\v3.0\WPF\PresentationFontCache.exe",
+            SR,
+            pf
+        ));
+        assert!(!is_protected_install_dir(
+            r"C:\Windows\Microsoft.NET\Framework64\v4.0.30319\Temporary ASP.NET Files\root\x\evil.exe",
+            SR,
+            pf
+        ));
+        assert!(!is_protected_install_dir(
+            r"C:\Windows\Microsoft.NET\evil.exe",
             SR,
             pf
         ));

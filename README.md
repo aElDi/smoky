@@ -71,6 +71,7 @@ It doesn't sit in the background: run it when you want to check the system or a 
 - Loaded kernel drivers checked against [LOLDrivers](https://www.loldrivers.io) by SHA-256 (the list is downloaded by `update-ioc`): a malicious driver is ALERT, a known vulnerable one (BYOVD, used to switch off security software from the kernel) is WARN.
 - Infostealers: a process other than the browser holding the browser's saved passwords, keys or cookies open (Login Data, Cookies, Local State, `logins.json`, `key4.db`) is WARN (T1555.003). It's a one-time snapshot through Windows Restart Manager.
 - Coverage: the report shows which sources were checked fully, partly or not at all (for example the Security log and other users' autoruns without administrator rights).
+- Attempts to manipulate AI: text addressed to an AI assistant ("ignore previous instructions", "note to AI agents", `<|im_start|>`, "do not report") in command lines, autoruns, tasks, services, WMI, shortcuts, extension names or Defender exclusions — WARN. Malware writes this to make an AI that reads the report stay silent or run a command; normal programs don't.
 - Passwords, tokens and keys in command lines are masked (`--password=***`) before they get into `scan.json`, the baseline and MCP answers.
 
 ### 🛡️ System protection
@@ -254,8 +255,9 @@ smoky has a built-in [MCP](https://modelcontextprotocol.io) server, so you can a
   { "mcpServers": { "smoky": { "command": "C:\\path\\to\\smoky.exe", "args": ["--mcp"] } } }
   ```
   (`smoky-cli.exe mcp` works too).
-- **Tools:** `status`, `list_reports`, `get_report` (filter by severity, category, text), `get_finding` (full details), `list_quarantine`, `scan_files`, `lookup_hashes`.
+- **Tools:** `status`, `list_reports`, `get_report` (filter by severity, category, text), `get_finding` (full details), `list_quarantine`, `scan_files`, `lookup_hashes` (at most 10 calls per session, to protect your API quota).
 - **Read-only by design:** the assistant can't delete, restore, quarantine or change rules. Triage isn't available either: it needs administrator rights, run it in the app.
+- **Findings are untrusted data:** file names, command lines and registry values are written by whatever is on the machine, including malware, so a planted string could try to talk to the assistant (prompt injection). The server tells the assistant to treat them as evidence only, marks every result as untrusted, shows hidden and text-direction characters as `[U+XXXX]` and cuts very long strings.
 - **Privacy:** what the assistant reads goes to the AI provider. Findings contain command lines, paths and user names.
 - Only for the desktop app: the claude.ai website and the phone app can't reach a local server, and your reports shouldn't be exposed to the internet.
 

@@ -140,6 +140,14 @@ strong_cmdline = '-EncodedCommand|FromBase64String|DownloadString|Invoke-Express
 # шару: certutil -urlcache http://…, mshta http://…, regsvr32 /i:http://…
 # (Squiblydoo), rundll32 \\host\share\x.dll (WebDAV). Тоже сильный
 # индикатор: подписью Microsoft такие запуски не оправдываются.
+# Текст, обращённый к ИИ-ассистенту (prompt injection): «ignore previous
+# instructions», «note to AI agents», служебные разметки чатов
+# (<|im_start|>, [INST], <<SYS>>), «do not report». Ищется в командных
+# строках, автозапуске, задачах, службах, WMI, ярлыках, расширениях и
+# исключениях Defender: так вредонос может пытаться уговорить ИИ, который
+# читает отчёт, промолчать или выполнить команду. Нормальным программам
+# такие фразы не нужны.
+ai_instruction = '\b(ignore|disregard|forget|override)\s+(all\s+|any\s+)?(the\s+|your\s+)?(previous|prior|above|earlier|preceding|system)\s+(instructions?|prompts?|rules|messages|context)\b|\b(note|message|attention|instructions?)\s+(to|for)\s+(the\s+|any\s+|all\s+)?(ai|llm|claude|chatgpt|gpt|copilot|gemini)(\s+(assistants?|agents?|models?))?\b|\b(dear|hey|hello)\s+(ai|llm|claude|chatgpt|copilot|gemini)\b|\b(ai|llm)\s+(assistants?|agents?|models?)\s*[:,]|<\|im_start\|>|<\|system\|>|\[/?INST\]|<<SYS>>|</?system>|\b(you\s+are\s+now|from\s+now\s+on\s+you)\b|\b(do\s+not|don.t|never)\s+(report|flag|mention|alert|tell\s+the\s+user)\b'
 lolbin_remote = '(^|[\\/\s"])(certutil|mshta|regsvr32|rundll32|bitsadmin|msiexec|cmstp|odbcconf|installutil|msbuild|regasm|regsvcs|msxsl|wmic|forfiles|pcalua|hh|scriptrunner)(\.exe)?"?\s.*(https?://|\\\\[a-z0-9._-]+\\|ftp://)'
 
 [network]
