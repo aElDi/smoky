@@ -1,9 +1,32 @@
 import { useEffect, useState } from "react";
-import { open } from "@tauri-apps/plugin-dialog";
-import { FileText, FolderOpen, Loader2, Play, ScrollText, ShieldCheck, ShieldX, Square, TriangleAlert } from "lucide-react";
-import { api, counts, errorText, on, splitTrusted, type RunResult, type TriageProgress } from "../api";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import {
+  FileText,
+  FolderOpen,
+  Loader2,
+  Package,
+  Play,
+  ScrollText,
+  ShieldCheck,
+  ShieldX,
+  Square,
+  TriangleAlert,
+} from "lucide-react";
+import {
+  api,
+  counts,
+  errorText,
+  on,
+  splitTrusted,
+  type ExportLog,
+  type ExportResult,
+  type RunResult,
+  type TriageProgress,
+} from "../api";
 import { ErrorLine, FindingList, Progress, problemsText } from "../components";
-import { formatDate, useI18n } from "../i18n";
+import { formatBytes, formatDate, useI18n } from "../i18n";
+import { reportHtml } from "../reportHtml";
 import { useStore } from "../store";
 
 export function Triage() {
@@ -86,6 +109,7 @@ export function Triage() {
           </>
         )}
 
+        <ExportCard />
         <EvtxCard />
       </div>
     </>
@@ -190,5 +214,145 @@ function EvtxCard() {
         </>
       )}
     </>
+  );
+}
+
+const EXPORT_DAYS = [1, 7, 30, 0] as const;
+
+/** Выгрузка для специалиста: zip с отчётом, журналами и хэшами файлов. */
+function ExportCard() {
+  const i18n = useI18n();
+  const { t, lang } = i18n;
+  const { info, reports, refreshReports, settings, triage } = useStore();
+  const [days, setDays] = useState<number>(7);
+  const [running, setRunning] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [progress, setProgress] = useState<TriageProgress | null>(null);
+  const [result, setResult] = useState<ExportResult | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    const unl = on.exportProgress(setProgress);
+    return () => {
+      unl.then((f) => f());
+    };
+  }, []);
+  // Список отчётов обновляется и после новой проверки системы
+  useEffect(refreshReports, [refreshReports, triage.result]);
+
+  const latest = reports?.find((r) => r.kind === "triage") ?? null;
+
+  const run = async () => {
+    setErr(null);
+    setResult(null);
+    const date = new Date().toISOString().slice(0, 10);
+    const computer = (info?.computer_name || "pc").replace(/[^A-Za-z0-9_-]/g, "_");
+    const to = await save({
+      defaultPath: `smoky-export-${computer}-${date}.zip`,
+      filters: [{ name: "ZIP", extensions: ["zip"] }],
+    }).catch(() => null);
+    if (!to) return;
+    setRunning(true);
+    setCancelling(false);
+    setProgress(null);
+    try {
+      // HTML собирает окно — тем же кодом, что «Сохранить в HTML» в «Отчётах»
+      let html: string | null = null;
+      if (latest) {
+        const report = await api.reportLoad(latest.id);
+        html = reportHtml(report, "triage", i18n, settings);
+      }
+      setResult(await api.exportForSpecialist(to, days, latest?.id ?? null, html));
+    } catch (e) {
+      const m = errorText(e);
+      if (m !== "@export_cancelled") setErr(m);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const stepName = (w: string) =>
+    w === "Report"
+      ? t("export.stepReport")
+      : w === "File hashes"
+        ? t("export.stepHashes")
+        : w === "Archive"
+          ? t("export.stepArchive")
+          : w;
+  const channels = (s: ExportLog["status"]) =>
+    (result?.manifest.logs ?? [])
+      .filter((l) => l.status === s)
+      .map((l) => l.channel)
+      .join(", ");
+  const failed = (result?.manifest.logs ?? [])
+    .filter((l) => l.status === "failed")
+    .map((l) => `${l.channel}${l.error ? ` (${l.error})` : ""}`)
+    .join(", ");
+
+  return (
+    <div className="card stack">
+      <h3 className="row">
+        <Package size={16} aria-hidden /> {t("export.title")}
+      </h3>
+      <div className="muted small">{t("export.text")}</div>
+      <div className="small">
+        <TriangleAlert size={13} aria-hidden style={{ verticalAlign: "-2px" }} /> {t("export.privacy")}
+      </div>
+      <div className="muted small">
+        {latest ? t("export.reportFrom", { date: formatDate(latest.started, lang) }) : t("export.noReport")}
+      </div>
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <label className="row small" style={{ gap: 6 }}>
+          {t("export.days")}
+          <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={running}>
+            {EXPORT_DAYS.map((d) => (
+              <option key={d} value={d}>
+                {t(d === 1 ? "export.days1" : d === 7 ? "export.days7" : d === 30 ? "export.days30" : "export.daysAll")}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="btn" onClick={run} disabled={running || triage.running}>
+          {running ? <Loader2 size={14} className="spin" /> : <Package size={14} />}
+          {running ? t("export.running") : t("export.run")}
+        </button>
+        {running && (
+          <button
+            className="btn"
+            onClick={() => {
+              setCancelling(true);
+              api.cancelExport().catch(() => {});
+            }}
+            disabled={cancelling}
+          >
+            {cancelling ? <Loader2 size={13} className="spin" /> : <Square size={13} />}
+            {cancelling ? t("triage.cancelling") : t("triage.cancel")}
+          </button>
+        )}
+      </div>
+      {info && !info.is_admin && <div className="muted small">{t("export.uac")}</div>}
+      {running && (
+        <div className="stack" style={{ gap: 8 }}>
+          <Progress value={progress ? progress.step / progress.total : 0} indeterminate={!progress} label={t("export.running")} />
+          <div className="muted small" aria-live="polite">
+            {progress ? t("export.step", { step: progress.step, total: progress.total, what: stepName(progress.what) }) : "…"}
+          </div>
+        </div>
+      )}
+      {result && (
+        <div className="stack" style={{ gap: 4 }} role="status">
+          <div className="small">
+            {t("export.done", { path: result.path, size: formatBytes(result.size, lang) })}{" "}
+            <button className="btn sm" onClick={() => revealItemInDir(result.path).catch(() => {})}>
+              <FolderOpen size={13} /> {t("export.show")}
+            </button>
+          </div>
+          {channels("denied") && <div className="muted small">{t("export.denied", { 0: channels("denied") })}</div>}
+          {channels("missing") && <div className="muted small">{t("export.missing", { 0: channels("missing") })}</div>}
+          {failed && <div className="error-text small">{t("export.failed", { 0: failed })}</div>}
+        </div>
+      )}
+      <ErrorLine text={err} />
+    </div>
   );
 }

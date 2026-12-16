@@ -61,6 +61,8 @@ fn main() {
             commands::report_load,
             commands::report_delete,
             commands::report_save_html,
+            commands::export_for_specialist,
+            commands::cancel_export,
             commands::take_startup_paths,
             commands::settings_get,
             commands::settings_set,

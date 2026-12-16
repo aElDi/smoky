@@ -28,6 +28,8 @@ pub struct State {
     sigma_busy: AtomicBool,
     logs_busy: AtomicBool,
     logs_cancel: Mutex<Option<Arc<AtomicBool>>>,
+    export_busy: AtomicBool,
+    export_cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
 type Res<T> = Result<T, String>;
@@ -506,6 +508,116 @@ pub async fn report_save_html(path: String, html: String) -> Res<()> {
             .map_err(|e| format!("{}: {e}", p.display()))
     })
     .await
+}
+
+/// Путь подходит для выгрузки: абсолютный, `.zip`.
+fn zip_export_path(path: &str) -> Res<PathBuf> {
+    let p = PathBuf::from(path);
+    let ext = p
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if !p.is_absolute() || ext != "zip" {
+        return Err(format!("not a .zip path: {path}"));
+    }
+    Ok(p)
+}
+
+/// Каталог, который удаляется при выходе из области видимости.
+struct RemoveDir(PathBuf);
+impl Drop for RemoveDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// Выгрузка для специалиста: zip с отчётом триажа `report_id`, HTML из
+/// окна, журналами событий за `days` дней и хэшами файлов из находок.
+/// Журналы выгружает исполнитель с правами (журнал Security), остальное —
+/// окно. Ход — событиями `export-progress`.
+#[tauri::command]
+pub async fn export_for_specialist(
+    app: AppHandle,
+    state: tauri::State<'_, State>,
+    path: String,
+    days: u32,
+    report_id: Option<String>,
+    html: Option<String>,
+) -> Res<smoky_app::export::ExportResult> {
+    let out = zip_export_path(&path)?;
+    if html.as_ref().is_some_and(|h| h.len() > MAX_HTML_BYTES) {
+        return Err("report is too large".into());
+    }
+    let report = match report_id {
+        Some(id) => {
+            let scans = smoky_app::paths::scans_dir();
+            // Проверка id (без путей и `..`) и что отчёт читается
+            smoky_app::reports::load_by_id(&scans, &id).map_err(|e| e.to_string())?;
+            Some(scans.join(id).join("scan.json"))
+        }
+        None => None,
+    };
+    let _busy = Busy::take(&state.export_busy, "export")?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    *state.export_cancel.lock().map_err(|e| e.to_string())? = Some(cancel.clone());
+    let result = blocking(move || {
+        let mut progress = |step: usize, total: usize, what: &str| {
+            let _ = app.emit(
+                "export-progress",
+                TriageProgress {
+                    step,
+                    total,
+                    what: what.to_string(),
+                },
+            );
+        };
+        // Без прав журналы выгружает исполнитель через UAC во временный
+        // каталог окна; хэши сверяются при упаковке
+        let mut _cleanup = None;
+        let logs = if smoky_collectors::system::is_admin() {
+            None
+        } else {
+            let dir = std::env::temp_dir().join(format!(
+                "smoky-export-logs-{}",
+                uuid::Uuid::new_v4().simple()
+            ));
+            _cleanup = Some(RemoveDir(dir.clone()));
+            let flag = cancel.clone();
+            let entries = crate::elevated::run_export_logs(&dir, days, &mut progress, &move || {
+                flag.load(Ordering::Relaxed)
+            })
+            .map_err(|e| {
+                if e == "@uac_cancelled" {
+                    "@export_uac_cancelled".to_string()
+                } else {
+                    e
+                }
+            })?;
+            Some(smoky_app::export::PreparedLogs { dir, entries })
+        };
+        let opts = smoky_app::export::ExportOptions {
+            out,
+            days,
+            report,
+            html,
+            logs,
+            cancel: Some(cancel),
+        };
+        smoky_app::export::export(&opts, &mut progress).map_err(|e| e.to_string())
+    })
+    .await;
+    *state.export_cancel.lock().map_err(|e| e.to_string())? = None;
+    result
+}
+
+/// Отменить выгрузку: она остановится после текущего журнала.
+#[tauri::command]
+pub fn cancel_export(state: tauri::State<'_, State>) {
+    if let Ok(guard) = state.export_cancel.lock() {
+        if let Some(c) = guard.as_ref() {
+            c.store(true, Ordering::Relaxed);
+        }
+    }
 }
 
 /// Состояние ключа без самого ключа: в окно ключи не отдаются.

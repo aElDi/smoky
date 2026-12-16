@@ -103,6 +103,10 @@ It doesn't sit in the background: run it when you want to check the system or a 
 
 Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening ports, IFEO, Defender exclusions and allowed threats, administrators, firewall. The next run shows what was added and removed; new persistence entries are WARN. Turn off with `--no-baseline`.
 
+### 📦 Export for a specialist
+
+When you need someone else to look, smoky collects one zip to send them: the latest system check report (`report.html` for the browser, `scan.json` for scripts), the event logs of the last 7 days (Security, System, Application, PowerShell, Defender, Task Scheduler, Sysmon if installed and a few more) as plain `.evtx` files, `baseline.json` with the full list of autoruns, services, scheduled tasks, administrators and firewall rules from the last check, and `file-hashes.csv` with the SHA-256, size and signer of every file named in the WARN and ALERT findings. `manifest.json` says what was collected and what wasn't (a log that isn't on this computer, or Security without administrator rights), and `SHA256SUMS.txt` lets the receiver check nothing changed on the way (`sha256sum -c SHA256SUMS.txt`). The specialist opens it with their own tools (a browser, Event Viewer, Chainsaw, Hayabusa) or with smoky's "Event logs from another computer". Nothing is uploaded: you send the file yourself, and it contains the computer name, user names, paths and command lines, so send it only to someone you trust. In the app: System check → "Export for a specialist" (the logs are exported through UAC); on the command line: `smoky-cli export --out case.zip [--days 7]` (as administrator for the Security log; `report.html` is only added by the app).
+
 ### 🧾 File integrity (FIM)
 
 Like Wazuh FIM: every triage hashes (SHA-256) a list of critical files and compares them with the previous run, saved in `scans\fim.json`.
@@ -329,7 +333,6 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 - **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
 - **winget** (`winget install smoky`): in progress.
 - **Scheduled check.** A scheduled task rather than a service: a quiet weekly triage that notifies only about new ALERTs. "What changed since last time" and file integrity are only as good as how often smoky runs.
-- **Export for a specialist.** One zip with the report, hashes of the findings and the relevant event logs, for asking for help on a forum or from someone who does incident response.
 - **Self-check.** Compare the installed files with `SHA256SUMS.txt` of the release, and notice when the downloaded rule packages were removed or changed: malware running as the user could otherwise blind the checks.
 - **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.

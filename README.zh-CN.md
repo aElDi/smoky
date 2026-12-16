@@ -106,6 +106,10 @@
 
 每次运行都会保存 `scans\baseline.json`：自启动项、服务、任务、WMI、监听端口、IFEO、Defender 排除项和允许的威胁、管理员、防火墙。下次运行会显示新增和移除了什么；新的持久化条目为 WARN。用 `--no-baseline` 关闭。
 
+### 📦 导出给专家
+
+需要别人帮忙查看时，smoky 会打包一个 zip 供你发送给对方：最近一次系统检查的报告（浏览器用的 `report.html`，脚本用的 `scan.json`）；最近 7 天的事件日志（Security、System、Application、PowerShell、Defender、任务计划程序、已安装时的 Sysmon 等），以普通 `.evtx` 文件保存；`baseline.json`，包含上次检查时的全部自启动项、服务、计划任务、管理员和防火墙规则；以及 `file-hashes.csv`，列出 WARN 和 ALERT 发现项中每个文件的 SHA-256、大小和签名者。`manifest.json` 说明收集了什么、缺少什么（本机没有的日志，或没有管理员权限时的 Security），`SHA256SUMS.txt` 让接收方核对途中没有被改动（`sha256sum -c SHA256SUMS.txt`）。专家可以用自己的工具（浏览器、事件查看器、Chainsaw、Hayabusa）或 smoky 的"来自另一台计算机的事件日志"打开。smoky 不会上传任何内容：文件由你自己发送。其中包含计算机名、用户名、路径和命令行，请只发给你信任的人。应用中："系统检查" → "导出给专家"（日志通过 UAC 导出）；命令行：`smoky-cli export --out case.zip [--days 7]`（以管理员身份运行才能导出 Security 日志；`report.html` 只有应用会添加）。
+
 ### 🧾 文件完整性 (FIM)
 
 类似 Wazuh FIM：每次排查都会计算一组关键文件的 SHA-256，并与上次运行（保存在 `scans\fim.json`）比较。
@@ -332,7 +336,6 @@ pwsh -File .\scripts\build-portable.ps1
 - **代码签名。** SignPath Foundation 暂时拒绝了申请：它只为已经广为人知的项目签名，并邀请我们以后再申请。Star、Fork、提及和介绍 smoky 的文章正好能帮上忙。见 [CODE_SIGNING.md](CODE_SIGNING.md)。
 - **winget**（`winget install smoky`）：进行中。
 - **定时检查。** 使用计划任务而不是服务：每周静默运行一次排查，只在出现新的 ALERT 时通知。"与上次相比的变化"和文件完整性检查的价值，取决于 smoky 运行得有多频繁。
-- **导出给专家。** 一个 zip 包含报告、发现项的哈希和相关事件日志，方便在论坛上或向做应急响应的朋友求助。
 - **自检。** 将已安装的文件与发布中的 `SHA256SUMS.txt` 对比，并检查下载的规则包是否被删除或修改：否则以用户权限运行的恶意软件可能让检查"失明"。
 - **社区规则。** 存放 smoky 自己的 YARA 和 Sigma 规则的文件夹，针对用户报告的误报和漏报，并为这两种情况提供 issue 模板。
 - **更多语言。** smoky 目前支持英文和俄文。欢迎以 pull request 的形式贡献翻译，中文界面也非常欢迎：应用的文本，包括每条发现的"这是什么 / 该怎么办"说明，都在 [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx) 中。不知道从哪里开始？开一个 issue，我们会帮忙。

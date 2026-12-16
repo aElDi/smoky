@@ -5077,17 +5077,21 @@ version = "0.3.0"
 dependencies = [
  "chrono",
  "hex",
+ "regex",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "smoky-analysis",
  "smoky-collectors",
  "smoky-core",
  "smoky-scanner",
  "smoky-sigma",
  "thiserror 2.0.21",
+ "uuid",
  "walkdir",
  "windows 0.62.2",
  "winreg 0.55.0",
+ "zip",
 ]
 
 [[package]]
