@@ -183,57 +183,7 @@
 
 ## 🏗️ Архитектура
 
-```mermaid
-flowchart LR
-    subgraph front["Точки входа"]
-        UI["smoky.exe<br/>Tauri 2 + React"]
-        CLI["smoky-cli.exe"]
-        EXP["Меню проводника<br/>Проверить в smoky"]
-        AI["Claude Desktop / Claude Code<br/>MCP по stdio, только чтение"]
-    end
-
-    UAC["Процесс триажа<br/>с правами через UAC"]
-
-    subgraph core["Крейты Rust"]
-        APP["smoky-app<br/>триаж, проверка, настройки, папка данных,<br/>MCP-сервер"]
-        COL["smoky-collectors<br/>процессы, автозапуск, службы, журналы,<br/>Defender, брандмауэр, драйверы, браузеры,<br/>флешки, память процессов, хэши для FIM"]
-        ANA["smoky-analysis<br/>эвристики, правила MITRE, сверка с IOC,<br/>сравнение с baseline, целостность, покрытие,<br/>находки Sigma"]
-        SIG["smoky-sigma<br/>конвертер Sigma в tau,<br/>сопоставление журналов, движок правил"]
-        SCN["smoky-scanner<br/>YARA-X, встроенные сигнатуры ClamAV,<br/>эвристики PE, скриптов и архивов,<br/>кэш чистых файлов, карантин,<br/>проверка памяти, репутация, фиды IOC"]
-        CORE["smoky-core<br/>находки, модель отчёта,<br/>разбор .lnk и MotW, маскирование секретов"]
-    end
-
-    DATA[("Папка данных<br/>scans, baseline.json, fim.json,<br/>signatures, sigma, ioc, кэш проверки,<br/>quarantine, settings.json")]
-    FORGE(["YARA Forge<br/>релизы на GitHub"])
-    SIGHQ(["Правила SigmaHQ Core<br/>релизы на GitHub"])
-    REP(["MalwareBazaar / VirusTotal<br/>по желанию, только хэш"])
-    CLAM(["ClamAV: clamd + freshclam<br/>в комплекте, второй движок по желанию"])
-    MIRR(["Зеркала ClamAV<br/>database.clamav.net"])
-    INTEL(["abuse.ch ThreatFox, Feodo Tracker,<br/>LOLDrivers"])
-
-    EXP -- "--scan пути" --> UI
-    UI -- "runas" --> UAC
-    UAC -- "прогресс через JSONL" --> UI
-    UI --> APP
-    UAC --> APP
-    CLI --> APP
-    AI -- "smoky.exe --mcp" --> APP
-    APP --> COL
-    APP --> ANA
-    APP --> SCN
-    COL --> CORE
-    ANA --> CORE
-    SCN --> CORE
-    COL --> SIG
-    ANA --> SIG
-    APP <--> DATA
-    SCN -- "update-rules" --> FORGE
-    SCN -- "update-sigma" --> SIGHQ
-    SCN -. "SHA-256" .-> REP
-    SCN -. "файлы через INSTREAM,<br/>127.0.0.1" .-> CLAM
-    CLAM -. "freshclam" .-> MIRR
-    SCN -- "update-ioc" --> INTEL
-```
+<p align="center"><img src="docs/images/architecture.ru.svg" alt="Архитектура smoky: точки входа вызывают smoky-app, а он — smoky-collectors, smoky-analysis и smoky-scanner" width="960"></p>
 
 - **smoky-core** — общие типы: находки, уровни, отчёт; разбор ярлыков `.lnk` и пометки «скачано из интернета», маскирование секретов в командных строках.
 - **smoky-collectors** — читает систему через Windows API, WMI и реестр. Ещё драйверы ядра, расширения браузеров во всех профилях, съёмные диски и события журналов, которые нужны правилам Sigma. Собирает факты, не оценивает их.

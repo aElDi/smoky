@@ -183,57 +183,7 @@ The window runs without administrator rights, so files can be dragged in from Ex
 
 ## 🏗️ Architecture
 
-```mermaid
-flowchart LR
-    subgraph front["Front ends"]
-        UI["smoky.exe<br/>Tauri 2 + React"]
-        CLI["smoky-cli.exe"]
-        EXP["Explorer menu<br/>Scan with smoky"]
-        AI["Claude Desktop / Claude Code<br/>MCP over stdio, read-only"]
-    end
-
-    UAC["Triage worker<br/>elevated via UAC"]
-
-    subgraph core["Rust crates"]
-        APP["smoky-app<br/>triage, scan, settings, data dir,<br/>MCP server"]
-        COL["smoky-collectors<br/>processes, autoruns, services, logs,<br/>Defender, firewall, drivers, browsers,<br/>USB drives, process memory, FIM hashes"]
-        ANA["smoky-analysis<br/>heuristics, MITRE rules, IOC match,<br/>baseline diff, file integrity, coverage,<br/>Sigma findings"]
-        SIG["smoky-sigma<br/>Sigma to tau converter,<br/>log source mapping, rule engine"]
-        SCN["smoky-scanner<br/>YARA-X, built-in ClamAV signatures,<br/>PE, script and archive heuristics,<br/>clean-file cache, quarantine,<br/>memory scan, reputation, IOC feeds"]
-        CORE["smoky-core<br/>findings, report model,<br/>.lnk and MotW parsing, secret masking"]
-    end
-
-    DATA[("Data folder<br/>scans, baseline.json, fim.json,<br/>signatures, sigma, ioc, scan cache,<br/>quarantine, settings.json")]
-    FORGE(["YARA Forge<br/>GitHub releases"])
-    SIGHQ(["SigmaHQ Core rules<br/>GitHub releases"])
-    REP(["MalwareBazaar / VirusTotal<br/>opt-in, hash only"])
-    CLAM(["ClamAV: clamd + freshclam<br/>bundled, optional second engine"])
-    MIRR(["ClamAV mirrors<br/>database.clamav.net"])
-    INTEL(["abuse.ch ThreatFox, Feodo Tracker,<br/>LOLDrivers"])
-
-    EXP -- "--scan paths" --> UI
-    UI -- "runas" --> UAC
-    UAC -- "progress over JSONL" --> UI
-    UI --> APP
-    UAC --> APP
-    CLI --> APP
-    AI -- "smoky.exe --mcp" --> APP
-    APP --> COL
-    APP --> ANA
-    APP --> SCN
-    COL --> CORE
-    ANA --> CORE
-    SCN --> CORE
-    COL --> SIG
-    ANA --> SIG
-    APP <--> DATA
-    SCN -- "update-rules" --> FORGE
-    SCN -- "update-sigma" --> SIGHQ
-    SCN -. "SHA-256" .-> REP
-    SCN -. "files over INSTREAM,<br/>127.0.0.1" .-> CLAM
-    CLAM -. "freshclam" .-> MIRR
-    SCN -- "update-ioc" --> INTEL
-```
+<p align="center"><img src="docs/images/architecture.svg" alt="smoky architecture: front ends call smoky-app, which drives smoky-collectors, smoky-analysis and smoky-scanner" width="960"></p>
 
 - **smoky-core:** shared types: findings, severity, the report; parsing of `.lnk` shortcuts and Mark of the Web, masking of secrets in command lines.
 - **smoky-collectors:** reads the system through the Windows API, WMI and the registry. Also kernel drivers, browser extensions in every profile and removable drives, and the event log events the Sigma rules ask for. Collects facts, doesn't judge.

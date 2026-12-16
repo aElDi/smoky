@@ -186,57 +186,7 @@
 
 ## 🏗️ 架构
 
-```mermaid
-flowchart LR
-    subgraph front["入口"]
-        UI["smoky.exe<br/>Tauri 2 + React"]
-        CLI["smoky-cli.exe"]
-        EXP["资源管理器菜单<br/>Scan with smoky"]
-        AI["Claude Desktop / Claude Code<br/>通过 stdio 的 MCP，只读"]
-    end
-
-    UAC["排查进程<br/>经 UAC 提权"]
-
-    subgraph core["Rust crate"]
-        APP["smoky-app<br/>排查、扫描、设置、数据目录,<br/>MCP 服务器"]
-        COL["smoky-collectors<br/>进程、自启动、服务、日志,<br/>Defender、防火墙、驱动、浏览器,<br/>U 盘、进程内存、FIM 哈希"]
-        ANA["smoky-analysis<br/>启发式、MITRE 规则、IOC 匹配,<br/>基线比较、文件完整性、覆盖范围,<br/>Sigma 发现"]
-        SIG["smoky-sigma<br/>Sigma 到 tau 的转换器,<br/>日志源映射、规则引擎"]
-        SCN["smoky-scanner<br/>YARA-X、内置 ClamAV 签名,<br/>PE、脚本和压缩包启发式,<br/>干净文件缓存、隔离区,<br/>内存扫描、信誉、IOC 源"]
-        CORE["smoky-core<br/>发现、报告模型,<br/>.lnk 和 MotW 解析、敏感信息遮盖"]
-    end
-
-    DATA[("数据文件夹<br/>scans, baseline.json, fim.json,<br/>signatures, sigma, ioc, 扫描缓存,<br/>quarantine, settings.json")]
-    FORGE(["YARA Forge<br/>GitHub 发布页"])
-    SIGHQ(["SigmaHQ Core 规则<br/>GitHub 发布页"])
-    REP(["MalwareBazaar / VirusTotal<br/>可选，只发哈希"])
-    CLAM(["ClamAV: clamd + freshclam<br/>随附，可选第二引擎"])
-    MIRR(["ClamAV 镜像<br/>database.clamav.net"])
-    INTEL(["abuse.ch ThreatFox, Feodo Tracker,<br/>LOLDrivers"])
-
-    EXP -- "--scan 路径" --> UI
-    UI -- "runas" --> UAC
-    UAC -- "通过 JSONL 回传进度" --> UI
-    UI --> APP
-    UAC --> APP
-    CLI --> APP
-    AI -- "smoky.exe --mcp" --> APP
-    APP --> COL
-    APP --> ANA
-    APP --> SCN
-    COL --> CORE
-    ANA --> CORE
-    SCN --> CORE
-    COL --> SIG
-    ANA --> SIG
-    APP <--> DATA
-    SCN -- "update-rules" --> FORGE
-    SCN -- "update-sigma" --> SIGHQ
-    SCN -. "SHA-256" .-> REP
-    SCN -. "通过 INSTREAM 发送文件,<br/>127.0.0.1" .-> CLAM
-    CLAM -. "freshclam" .-> MIRR
-    SCN -- "update-ioc" --> INTEL
-```
+<p align="center"><img src="docs/images/architecture.zh-CN.svg" alt="smoky 架构：各入口调用 smoky-app，由它驱动 smoky-collectors、smoky-analysis 和 smoky-scanner" width="960"></p>
 
 - **smoky-core：** 共享类型：发现、严重级别、报告；解析 `.lnk` 快捷方式和 Mark of the Web，遮盖命令行中的敏感信息。
 - **smoky-collectors：** 通过 Windows API、WMI 和注册表读取系统信息，还包括内核驱动、所有配置文件中的浏览器扩展、可移动驱动器，以及 Sigma 规则需要的事件日志事件。只收集事实，不做判断。
