@@ -463,10 +463,11 @@ pub fn audit_worker(args: &[String]) -> i32 {
     i32::from(res.is_err())
 }
 
-/// Включить журналирование (`apply`) или вернуть как было (`revert`): с
-/// правами — сразу, без прав — копией `smoky.exe` через UAC.
+/// Запустить копию `smoky.exe` с `params` через UAC и дождаться её
+/// (не дольше `timeout_ms`). Возвращает код выхода; отказ в UAC —
+/// `Err(uac_cancelled)`.
 #[cfg(windows)]
-pub fn run_audit(action: &str) -> Result<(), String> {
+fn runas_wait(params: &str, timeout_ms: u32, uac_cancelled: &str) -> Result<u32, String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Foundation::{CloseHandle, ERROR_CANCELLED, WAIT_OBJECT_0};
     use windows::Win32::System::Threading::{GetExitCodeProcess, WaitForSingleObject};
@@ -475,18 +476,7 @@ pub fn run_audit(action: &str) -> Result<(), String> {
     };
     use windows::Win32::UI::WindowsAndMessaging::SW_HIDE;
 
-    if smoky_collectors::system::is_admin() {
-        return match action {
-            "apply" => smoky_app::audit::apply(),
-            _ => smoky_app::audit::revert(),
-        }
-        .map_err(|e| format!("@audit_failed|{e}"));
-    }
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let params = format!(
-        "{AUDIT_FLAG} {action} {}",
-        quote(&smoky_app::paths::data_dir())
-    );
     let verb = HSTRING::from("runas");
     let file = HSTRING::from(exe.as_os_str());
     let params = HSTRING::from(params);
@@ -502,25 +492,122 @@ pub fn run_audit(action: &str) -> Result<(), String> {
     // SAFETY: строки живут до конца вызова.
     if let Err(e) = unsafe { ShellExecuteExW(&mut info) } {
         return Err(if e.code() == ERROR_CANCELLED.to_hresult() {
-            "@audit_uac_cancelled".into()
+            uac_cancelled.into()
         } else {
             format!("@uac_failed|{e}")
         });
     }
     // SAFETY: хэндл процесса открыт (SEE_MASK_NOCLOSEPROCESS) и закрывается здесь.
     unsafe {
-        let finished = WaitForSingleObject(info.hProcess, 120_000) == WAIT_OBJECT_0;
+        let finished = WaitForSingleObject(info.hProcess, timeout_ms) == WAIT_OBJECT_0;
         let mut code = 1u32;
         let _ = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
         if !finished {
-            return Err("@audit_failed|timeout".into());
+            return Err("timeout".into());
         }
-        if code != 0 {
-            return Err(format!("@audit_failed|exit code {code}"));
-        }
+        Ok(code)
     }
-    Ok(())
+}
+
+/// Включить журналирование (`apply`) или вернуть как было (`revert`): с
+/// правами — сразу, без прав — копией `smoky.exe` через UAC.
+#[cfg(windows)]
+pub fn run_audit(action: &str) -> Result<(), String> {
+    if smoky_collectors::system::is_admin() {
+        return match action {
+            "apply" => smoky_app::audit::apply(),
+            _ => smoky_app::audit::revert(),
+        }
+        .map_err(|e| format!("@audit_failed|{e}"));
+    }
+    let params = format!(
+        "{AUDIT_FLAG} {action} {}",
+        quote(&smoky_app::paths::data_dir())
+    );
+    match runas_wait(&params, 120_000, "@audit_uac_cancelled") {
+        Ok(0) => Ok(()),
+        Ok(code) => Err(format!("@audit_failed|exit code {code}")),
+        Err(e) if e.starts_with('@') => Err(e),
+        Err(e) => Err(format!("@audit_failed|{e}")),
+    }
+}
+
+/// Аргумент, по которому `smoky.exe` создаёт или удаляет задание проверки
+/// по расписанию: `--schedule-worker apply <0|1> <день> <ЧЧ:ММ> <SID>` или
+/// `--schedule-worker remove`.
+pub const SCHEDULE_FLAG: &str = "--schedule-worker";
+
+/// Исполнитель задания (уже с правами администратора). XML строится здесь
+/// из проверенных аргументов; путь к exe — этого процесса.
+pub fn schedule_worker(args: &[String]) -> i32 {
+    let res = match args.first().map(String::as_str) {
+        Some("apply") => {
+            let (Some(daily), Some(day), Some(time), Some(sid)) =
+                (args.get(1), args.get(2), args.get(3), args.get(4))
+            else {
+                return 2;
+            };
+            let Ok(day) = day.parse() else { return 2 };
+            let plan = smoky_app::schedule::Plan {
+                daily: daily == "1",
+                day,
+                time: time.clone(),
+            };
+            smoky_app::schedule::install_task(sid, &plan)
+        }
+        Some("remove") => smoky_app::schedule::remove_task(),
+        _ => return 2,
+    };
+    match res {
+        Ok(()) => 0,
+        Err(e) if e == "@schedule_portable" => 3,
+        Err(_) => 1,
+    }
+}
+
+/// Создать задание (`Some(plan)`) или удалить его (`None`): с правами —
+/// сразу, без прав — через UAC.
+#[cfg(windows)]
+pub fn run_schedule(plan: Option<&smoky_app::schedule::Plan>) -> Result<(), String> {
+    let sid = current_user_sid().ok_or("@schedule_failed|no user SID")?;
+    if smoky_collectors::system::is_admin() {
+        return match plan {
+            Some(p) => smoky_app::schedule::install_task(&sid, p),
+            None => smoky_app::schedule::remove_task(),
+        }
+        .map_err(|e| {
+            if e.starts_with('@') {
+                e
+            } else {
+                format!("@schedule_failed|{e}")
+            }
+        });
+    }
+    let params = match plan {
+        Some(p) => {
+            p.validate().map_err(|e| format!("@schedule_failed|{e}"))?;
+            format!(
+                "{SCHEDULE_FLAG} apply {} {} {} {sid}",
+                u8::from(p.daily),
+                p.day,
+                p.time
+            )
+        }
+        None => format!("{SCHEDULE_FLAG} remove"),
+    };
+    match runas_wait(&params, 60_000, "@schedule_uac_cancelled") {
+        Ok(0) => Ok(()),
+        Ok(3) => Err("@schedule_portable".into()),
+        Ok(code) => Err(format!("@schedule_failed|exit code {code}")),
+        Err(e) if e.starts_with('@') => Err(e),
+        Err(e) => Err(format!("@schedule_failed|{e}")),
+    }
+}
+
+#[cfg(not(windows))]
+pub fn run_schedule(_plan: Option<&smoky_app::schedule::Plan>) -> Result<(), String> {
+    Err("@windows_only".into())
 }
 
 #[cfg(not(windows))]

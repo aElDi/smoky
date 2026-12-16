@@ -49,6 +49,18 @@ export function App() {
     };
   }, [openPaths, go]);
 
+  // Клик по уведомлению проверки по расписанию: открыть её отчёт
+  useEffect(() => {
+    const open = (id: string | null) => {
+      if (id) go({ page: "reports", reportId: id });
+    };
+    api.takeStartupReport().then(open).catch(() => {});
+    const unl = on.openReport(open);
+    return () => {
+      unl.then((f) => f());
+    };
+  }, [go]);
+
   // Новая страница — прокрутка наверх (или к разделу)
   useEffect(() => {
     const main = document.querySelector(".main");

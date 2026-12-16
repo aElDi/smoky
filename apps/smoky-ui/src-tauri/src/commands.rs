@@ -984,6 +984,80 @@ pub fn mcp_disconnect() -> Res<()> {
 /// Пути, с которыми smoky запустили (`--scan` из проводника).
 pub struct Startup(pub Mutex<Vec<String>>);
 
+/// Отчёт из ссылки `smoky:report/<id>`, с которой запущено окно.
+pub struct StartupReport(pub Mutex<Option<String>>);
+
+/// Отчёт, который открыть при запуске (клик по уведомлению); один раз.
+#[tauri::command]
+pub fn take_startup_report(startup: tauri::State<'_, StartupReport>) -> Option<String> {
+    startup.0.lock().ok().and_then(|mut v| v.take())
+}
+
+/// Проверка по расписанию для окна.
+#[derive(Serialize)]
+pub struct ScheduleStatus {
+    /// Только установленная копия (Program Files): портативной задание с
+    /// правами администратора не создаётся.
+    available: bool,
+    /// Почему недоступна: портативная копия (`false`) или установка не в
+    /// Program Files (`true`, тогда `exe_dir` — куда установлена).
+    installed: bool,
+    exe_dir: String,
+    /// Задание есть в Планировщике.
+    enabled: bool,
+    plan: smoky_app::schedule::Plan,
+    last: Option<smoky_app::schedule::LastRun>,
+}
+
+fn schedule_status_now() -> ScheduleStatus {
+    let st = smoky_app::schedule::load_state(&smoky_app::schedule::state_file());
+    ScheduleStatus {
+        available: smoky_app::paths::exe_dir_protected(),
+        installed: !smoky_app::paths::is_portable(),
+        exe_dir: smoky_app::paths::exe_dir().display().to_string(),
+        enabled: smoky_app::schedule::task_exists(),
+        plan: st.plan.unwrap_or_default(),
+        last: st.last,
+    }
+}
+
+#[tauri::command]
+pub async fn schedule_status() -> Res<ScheduleStatus> {
+    blocking(|| Ok(schedule_status_now())).await
+}
+
+/// Включить проверку по расписанию или изменить его (UAC, если окно без прав).
+#[tauri::command]
+pub async fn schedule_apply(plan: smoky_app::schedule::Plan) -> Res<ScheduleStatus> {
+    plan.validate()
+        .map_err(|e| format!("@schedule_failed|{e}"))?;
+    blocking(move || {
+        if !smoky_app::paths::exe_dir_protected() {
+            return Err("@schedule_portable".into());
+        }
+        crate::elevated::run_schedule(Some(&plan))?;
+        // Ссылка `smoky:` для уведомления — в HKCU пользователя окна
+        let _ = crate::shell::register_protocol();
+        let path = smoky_app::schedule::state_file();
+        let mut st = smoky_app::schedule::load_state(&path);
+        st.plan = Some(plan);
+        smoky_app::schedule::save_state(&path, &st);
+        Ok(schedule_status_now())
+    })
+    .await
+}
+
+/// Выключить проверку по расписанию: удалить задание.
+#[tauri::command]
+pub async fn schedule_remove() -> Res<ScheduleStatus> {
+    blocking(|| {
+        crate::elevated::run_schedule(None)?;
+        let _ = crate::shell::unregister_protocol();
+        Ok(schedule_status_now())
+    })
+    .await
+}
+
 /// Вывести окно на передний план (второй запуск smoky).
 pub fn focus_main(app: &AppHandle) {
     use tauri::Manager;

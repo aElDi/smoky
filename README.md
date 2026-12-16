@@ -6,7 +6,7 @@
 
 **Open-source antivirus for Windows**
 
-It doesn't sit in the background: run it when you want to check the system or a particular file. It scans files with YARA signatures, hunts for signs of compromise in processes, memory, network, autoruns, scheduled tasks, services, drivers, browsers, USB drives and event logs, checks security settings, maps findings to MITRE ATT&CK and stays quiet on signed software. Always-on protection is left to the built-in Defender.
+It doesn't sit in the background: run it when you want to check the system or a particular file, or let a weekly scheduled check run it for you. It scans files with YARA signatures, hunts for signs of compromise in processes, memory, network, autoruns, scheduled tasks, services, drivers, browsers, USB drives and event logs, checks security settings, maps findings to MITRE ATT&CK and stays quiet on signed software. Always-on protection is left to the built-in Defender.
 
 <p align="center">
   <a href="#smoky"><img src="docs/images/lang/en-active.svg" alt="English" height="32"></a>
@@ -111,6 +111,15 @@ For the installed copy the snapshot and the list are kept in `state\` next to th
 ### 🕰️ What changed since last time
 
 Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening ports, IFEO, Defender exclusions and allowed threats, administrators, firewall. The next run shows what was added and removed; new persistence entries are WARN. Turn off with `--no-baseline`.
+
+### ⏲️ Scheduled check
+
+"What changed since last time", file integrity and the self-check are only as good as how often smoky runs. Settings → Scheduled check creates a Windows scheduled task (not a service) that runs a quiet system check once a week, or every day, on the day and at the time you choose. The report goes to Reports as usual; a Windows notification appears only when the check finds an ALERT that the previous system check didn't have and that you haven't trusted, and clicking it opens the report. WARNs never notify. Settings show when the last scheduled check ran and what it found.
+
+- **Rights:** turning it on asks for administrator rights once (UAC). The task runs as you, with your highest rights, and only while you are signed in, so no password is stored and the notification reaches your desktop.
+- **Missed checks:** if the computer was off, the check runs when it is next on, but not earlier than 10 minutes after you sign in, at low priority and for at most 2 hours.
+- **Only a copy installed in Program Files:** a task with administrator rights that starts `smoky.exe` from a folder any program can write to would hand malware administrator rights, so neither the portable copy nor an installation into another folder (such as `D:\smoky`, which on a second drive all signed-in users can usually write to) offers it.
+- Uninstalling smoky removes the task.
 
 ### 📦 Export for a specialist
 
@@ -339,7 +348,6 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 ## 🗺️ Roadmap
 
-- **Scheduled check.** A scheduled task rather than a service: a quiet weekly triage that notifies only about new ALERTs. "What changed since last time" and file integrity are only as good as how often smoky runs.
 - **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 

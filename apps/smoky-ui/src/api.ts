@@ -156,6 +156,10 @@ export const api = {
     invoke<ScanResult>("scan_paths", { paths, quarantine }),
   cancelScan: () => invoke<void>("cancel_scan"),
   takeStartupPaths: () => invoke<string[]>("take_startup_paths"),
+  takeStartupReport: () => invoke<string | null>("take_startup_report"),
+  scheduleStatus: () => invoke<ScheduleStatus>("schedule_status"),
+  scheduleApply: (plan: SchedulePlan) => invoke<ScheduleStatus>("schedule_apply", { plan }),
+  scheduleRemove: () => invoke<ScheduleStatus>("schedule_remove"),
   settingsGet: () => invoke<Settings>("settings_get"),
   settingsSet: (patch: SettingsPatch) => invoke<Settings>("settings_set", { patch }),
   settingsRevealKey: (service: KeyService) => invoke<string>("settings_reveal_key", { service }),
@@ -469,6 +473,33 @@ export interface ExportResult {
   manifest: { computer: string; elevated: boolean; window_days: number; logs: ExportLog[]; file_hashes: number; notes: string[] };
 }
 
+/** Расписание проверки: раз в неделю (day: 1 — пн … 7 — вс) или каждый день. */
+export interface SchedulePlan {
+  daily: boolean;
+  day: number;
+  time: string;
+}
+
+export interface ScheduleLastRun {
+  started: string | null;
+  finished: string | null;
+  report_id: string | null;
+  alerts: number;
+  new_alerts: string[];
+  error: string | null;
+}
+
+export interface ScheduleStatus {
+  /** Только копия, установленная в Program Files. */
+  available: boolean;
+  /** Не портативная копия: недоступна, потому что установлена не в Program Files. */
+  installed: boolean;
+  exe_dir: string;
+  enabled: boolean;
+  plan: SchedulePlan;
+  last: ScheduleLastRun | null;
+}
+
 export interface ShellStatus {
   registered: boolean;
   other_exe: boolean;
@@ -491,6 +522,9 @@ export const on = {
   /** Ход загрузки правил Sigma. */
   sigmaLog: (f: (line: string) => void): Promise<UnlistenFn> =>
     listen<string>("sigma-log", (e) => f(e.payload)),
+  /** Отчёт из уведомления проверки по расписанию (ссылка smoky:report/…). */
+  openReport: (f: (id: string) => void): Promise<UnlistenFn> =>
+    listen<string>("open-report", (e) => f(e.payload)),
   /** Пути из меню проводника, пришедшие в уже открытое окно. */
   openPaths: (f: (paths: string[]) => void): Promise<UnlistenFn> =>
     listen<string[]>("open-paths", (e) => f(e.payload)),
