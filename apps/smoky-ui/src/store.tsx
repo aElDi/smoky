@@ -72,7 +72,7 @@ interface Store {
   settings: Settings | null;
   saveSettings: (patch: SettingsPatch) => Promise<void>;
   /** Доверять (или перестать) находке или файлу. */
-  setTrusted: (item: Trusted, on: boolean) => Promise<void>;
+  setTrusted: (item: Trusted | Trusted[], on: boolean) => Promise<void>;
   /** Репутация хэшей найденного: sha256 → ответ сервисов. */
   reputation: Record<string, Reputation>;
   lookupBusy: boolean;
@@ -244,10 +244,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Включили — проверить сразу, если сутки уже прошли
     setAppUpdate(await (on ? api.updateCheck(false) : api.updateStatus()));
   };
-  const setTrusted = async (item: Trusted, on: boolean) => {
+  const setTrusted = async (item: Trusted | Trusted[], on: boolean) => {
+    const items = Array.isArray(item) ? item : [item];
+    const keys = new Set(items.map((i) => i.key));
     const cur = settingsRef.current?.trusted ?? [];
-    const rest = cur.filter((t) => t.key !== item.key);
-    await saveSettings({ trusted: on ? [...rest, item] : rest });
+    const rest = cur.filter((t) => !keys.has(t.key));
+    await saveSettings({ trusted: on ? [...rest, ...items] : rest });
   };
 
   const runScan = async () => {

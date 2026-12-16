@@ -4,6 +4,10 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Security
+
+- "Trust" on a finding that lists several items (suspicious services, non-standard scheduled tasks and the like) trusted the whole group, and because the count in the message was ignored, it also hid items found later: trusting one Focusrite service would have hidden a new malicious service too. Now each item has its own "Trust" button, keyed by the item itself (its name, path, command line and so on, but not its state or PID), and "Trust all" trusts only the items listed. A partly trusted finding shows the remaining items with the count updated; the trusted ones move to "Hidden trusted" and to the trusted section of the HTML report. Old trust entries for whole groups no longer hide anything, so such findings show up again once: trust the items you know.
+
 ### Changed
 
 - "Nothing found" information (No suspicious services found, No active BITS jobs and the like) is shown at the end of the findings list and of the HTML report, after the information that says something. Older reports are shown the same way.

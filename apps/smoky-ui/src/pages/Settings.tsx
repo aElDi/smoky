@@ -723,7 +723,11 @@ function TrustedList() {
     <div className="list">
       {settings.trusted.map((x) => (
         <div className="item" key={x.key}>
-          <span className="pill tag">{x.key.startsWith("sha256:") ? t("settings.trustedFile") : t("settings.trustedFinding")}</span>
+          <span className="pill tag">{x.key.startsWith("sha256:")
+                ? t("settings.trustedFile")
+                : x.key.startsWith("item:")
+                  ? t("settings.trustedItem")
+                  : t("settings.trustedFinding")}</span>
           <span className="grow path small">{x.label || x.key}</span>
           <button
             className="btn sm ghost"

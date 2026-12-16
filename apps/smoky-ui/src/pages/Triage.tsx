@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { FileText, FolderOpen, Loader2, Play, ScrollText, ShieldCheck, ShieldX, Square, TriangleAlert } from "lucide-react";
-import { api, counts, errorText, isTrusted, on, type RunResult, type TriageProgress } from "../api";
+import { api, counts, errorText, on, splitTrusted, type RunResult, type TriageProgress } from "../api";
 import { ErrorLine, FindingList, Progress, problemsText } from "../components";
 import { formatDate, useI18n } from "../i18n";
 import { useStore } from "../store";
@@ -13,7 +13,7 @@ export function Triage() {
   const p = triage.progress;
   const result = triage.result;
   // Доверенные находки в итог не входят
-  const c = result ? counts(result.report.findings.filter((f) => !isTrusted(f, settings))) : null;
+  const c = result ? counts(splitTrusted(result.report.findings, settings).shown) : null;
 
   return (
     <>
@@ -132,7 +132,7 @@ function EvtxCard() {
     }
   };
 
-  const c = result ? counts(result.report.findings.filter((f) => !isTrusted(f, settings))) : null;
+  const c = result ? counts(splitTrusted(result.report.findings, settings).shown) : null;
   return (
     <>
       <div className="card stack">
