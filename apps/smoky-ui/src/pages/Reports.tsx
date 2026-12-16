@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Activity, ArrowLeft, Check, FileDown, FileSearch, Loader2, ScrollText, Search, Trash2 } from "lucide-react";
@@ -64,13 +64,22 @@ export function Reports({ openId }: { openId?: string }) {
     }
   };
 
-  // Переход с Обзора сразу к отчёту
+  // Переход с Обзора или из уведомления сразу к отчёту. Окно могло уже
+  // стоять на «Отчётах» со старым списком: обновить его и открыть, когда
+  // отчёт в нём появится (один раз на id).
+  const opened = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!openId || !reports) return;
+    if (openId && opened.current !== openId) refreshReports();
+  }, [openId, refreshReports]);
+  useEffect(() => {
+    if (!openId || !reports || opened.current === openId) return;
     const entry = reports.find((r) => r.id === openId);
-    if (entry) show(entry);
+    if (entry) {
+      opened.current = openId;
+      show(entry);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [openId, reports === null]);
+  }, [openId, reports]);
 
   const del = async (r: ReportEntry) => {
     setToDelete(null);

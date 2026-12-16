@@ -11,10 +11,13 @@ import {
   type ClamInfo,
   type KeyService,
   type McpStatus,
+  type SchedulePlan,
+  type ScheduleStatus,
   type ShellStatus,
 } from "../api";
 import { ConfirmDialog, ErrorLine, LinkButton, SavedMark, verdictView } from "../components";
-import { formatDay, plural, useI18n, type Lang } from "../i18n";
+import { formatDate, formatDay, plural, useI18n, type Lang } from "../i18n";
+import { useNav } from "../nav";
 import { useStore } from "../store";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
@@ -43,6 +46,9 @@ export function Settings() {
         </Section>
         <Section id="clamav" title={t("settings.clamav")}>
           <ClamavSettings />
+        </Section>
+        <Section id="schedule" title={t("settings.schedule")}>
+          <ScheduleSettings />
         </Section>
         <Section id="logging" title={t("settings.logging")}>
           <AuditSettings />
@@ -513,6 +519,131 @@ function ClamDbUpdate({ hasDb, onDone }: { hasDb: boolean; onDone: (f: ClamInfo 
 
 /** Прокси для всех загрузок: правила YARA, база ClamAV, проверка хэшей. */
 /** Журналирование Windows для правил Sigma: включить и вернуть как было. */
+/** Название дня недели: 1 — понедельник … 7 — воскресенье. */
+function weekday(day: number, lang: Lang): string {
+  // 1 января 2024 года — понедельник
+  return new Date(2024, 0, day).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { weekday: "long" });
+}
+
+function ScheduleSettings() {
+  const { t, lang } = useI18n();
+  const nav = useNav();
+  const [st, setSt] = useState<ScheduleStatus | null>(null);
+  const [plan, setPlan] = useState<SchedulePlan | null>(null);
+  const [busy, setBusy] = useState<"apply" | "remove" | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [saved, setSaved] = useState(0);
+  const load = (s: ScheduleStatus) => {
+    setSt(s);
+    setPlan(s.plan);
+  };
+  useEffect(() => {
+    api.scheduleStatus().then(load).catch((e) => setErr(errorText(e)));
+  }, []);
+  const run = async (what: "apply" | "remove") => {
+    if (!plan) return;
+    setBusy(what);
+    setErr(null);
+    try {
+      load(await (what === "apply" ? api.scheduleApply(plan) : api.scheduleRemove()));
+      setSaved((n) => n + 1);
+    } catch (e) {
+      setErr(errorText(e));
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (!st || !plan) return <ErrorLine text={err} />;
+  const when = (p: SchedulePlan) =>
+    p.daily ? t("settings.scheduleWhenDaily", { time: p.time }) : t("settings.scheduleWhenWeekly", { day: weekday(p.day, lang), time: p.time });
+  const changed = st.enabled && (plan.daily !== st.plan.daily || plan.day !== st.plan.day || plan.time !== st.plan.time);
+  const last = st.last;
+  return (
+    <div className="stack">
+      <div className="muted small">{t("settings.scheduleHint")}</div>
+      {!st.available ? (
+        <div className="muted small">{t("settings.schedulePortable")}</div>
+      ) : (
+        <>
+          <div className="row small" style={{ gap: 8 }}>
+            {st.enabled ? (
+              <CircleCheck size={16} style={{ color: "var(--clean)" }} aria-hidden />
+            ) : (
+              <CircleX size={16} className="muted" aria-hidden />
+            )}
+            {st.enabled ? t("settings.scheduleOn", { when: when(st.plan) }) : t("settings.scheduleOff")}
+          </div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <select
+              aria-label={t("settings.scheduleFrequency")}
+              value={plan.daily ? "daily" : "weekly"}
+              onChange={(e) => setPlan({ ...plan, daily: e.target.value === "daily" })}
+              disabled={busy !== null}
+            >
+              <option value="weekly">{t("settings.scheduleWeekly")}</option>
+              <option value="daily">{t("settings.scheduleDaily")}</option>
+            </select>
+            {!plan.daily && (
+              <select
+                aria-label={t("settings.scheduleDay")}
+                value={plan.day}
+                onChange={(e) => setPlan({ ...plan, day: Number(e.target.value) })}
+                disabled={busy !== null}
+              >
+                {[1, 2, 3, 4, 5, 6, 7].map((d) => (
+                  <option key={d} value={d}>
+                    {weekday(d, lang)}
+                  </option>
+                ))}
+              </select>
+            )}
+            <input
+              type="time"
+              aria-label={t("settings.scheduleTime")}
+              value={plan.time}
+              onChange={(e) => e.target.value && setPlan({ ...plan, time: e.target.value.slice(0, 5) })}
+              disabled={busy !== null}
+            />
+          </div>
+          <ErrorLine text={err} />
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            {(!st.enabled || changed) && (
+              <button className="btn primary" onClick={() => run("apply")} disabled={busy !== null}>
+                {busy === "apply" && <Loader2 size={14} className="spin" />}
+                {st.enabled ? t("settings.scheduleSave") : t("settings.scheduleEnable")}
+              </button>
+            )}
+            {st.enabled && (
+              <button className="btn ghost" onClick={() => run("remove")} disabled={busy !== null}>
+                {busy === "remove" && <Loader2 size={14} className="spin" />}
+                {t("settings.scheduleDisable")}
+              </button>
+            )}
+            <SavedMark show={saved} />
+          </div>
+          {last?.started && (
+            <div className="muted small row" style={{ gap: 8, flexWrap: "wrap" }}>
+              {t("settings.scheduleLast", {
+                date: formatDate(last.started, lang),
+                result: last.error
+                  ? t("settings.scheduleLastError")
+                  : last.new_alerts.length
+                    ? t("settings.scheduleLastNew", { n: last.new_alerts.length })
+                    : t("settings.scheduleLastClean"),
+              })}
+              {last.report_id && (
+                <LinkButton onClick={() => nav({ page: "reports", reportId: last.report_id! })}>{t("settings.scheduleOpen")}</LinkButton>
+              )}
+            </div>
+          )}
+          {last?.error && <div className="error-text small">{last.error}</div>}
+          <div className="muted small">{t("settings.scheduleUac")}</div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AuditSettings() {
   const { t, lang } = useI18n();
   const [st, setSt] = useState<AuditStatus | null>(null);

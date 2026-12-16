@@ -12,6 +12,7 @@ pub mod export;
 pub mod mcp;
 pub mod paths;
 pub mod reports;
+pub mod schedule;
 pub mod selfcheck;
 pub mod settings;
 

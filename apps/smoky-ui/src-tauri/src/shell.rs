@@ -16,6 +16,24 @@ pub const REGISTER_FLAG: &str = "--register-shell";
 /// Убрать меню и выйти (для удаления программы).
 pub const UNREGISTER_FLAG: &str = "--unregister-shell";
 
+/// Ссылка на отчёт из уведомления проверки по расписанию:
+/// `smoky:report/IR_Scan_20261217_120000`.
+pub const REPORT_URI: &str = "smoky:report/";
+/// Класс ссылок `smoky:` в `HKCU\Software\Classes`.
+const PROTOCOL: &str = "smoky";
+
+/// Id отчёта из ссылки `smoky:report/<id>` в аргументах. Только отчёт
+/// триажа и только буквы, цифры и `_`: ссылку может открыть и сайт.
+pub fn report_arg(args: &[String]) -> Option<String> {
+    args.iter().find_map(|a| {
+        let id = a.trim().trim_end_matches('/').strip_prefix(REPORT_URI)?;
+        (id.starts_with("IR_Scan_")
+            && id.len() < 64
+            && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'))
+        .then(|| id.to_owned())
+    })
+}
+
 /// Ключ verb'а под каждым из классов.
 const VERB: &str = "smoky.scan";
 const CLASSES: [&str; 3] = ["*", "Directory", "Drive"];
@@ -101,7 +119,27 @@ mod imp {
         Ok(())
     }
 
+    /// Зарегистрировать ссылки `smoky:` — их открывает уведомление проверки
+    /// по расписанию.
+    pub fn register_protocol() -> std::io::Result<()> {
+        let exe = std::env::current_exe()?;
+        let (key, _) = classes()?.create_subkey(PROTOCOL)?;
+        key.set_value("", &"URL:smoky")?;
+        key.set_value("URL Protocol", &"")?;
+        let (cmd, _) = key.create_subkey("shell\\open\\command")?;
+        cmd.set_value("", &format!("\"{}\" \"%1\"", exe.display()))?;
+        Ok(())
+    }
+
+    pub fn unregister_protocol() -> std::io::Result<()> {
+        match classes()?.delete_subkey_all(PROTOCOL) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
     pub fn unregister() -> std::io::Result<()> {
+        unregister_protocol()?;
         let cls = classes()?;
         for c in CLASSES {
             match cls.delete_subkey_all(format!("{c}\\shell\\{VERB}")) {
@@ -138,6 +176,12 @@ mod imp {
     pub fn unregister() -> std::io::Result<()> {
         Err(unsupported())
     }
+    pub fn register_protocol() -> std::io::Result<()> {
+        Err(unsupported())
+    }
+    pub fn unregister_protocol() -> std::io::Result<()> {
+        Err(unsupported())
+    }
     pub fn status() -> Status {
         Status {
             registered: false,
@@ -146,7 +190,7 @@ mod imp {
     }
 }
 
-pub use imp::{register, status, unregister};
+pub use imp::{register, register_protocol, status, unregister, unregister_protocol};
 
 #[cfg(test)]
 mod tests {
@@ -166,6 +210,18 @@ mod tests {
         assert_eq!(scan_paths(&s(&["--scan", "D:\""])), s(&["D:\\"]));
         assert!(scan_paths(&s(&[])).is_empty());
         assert!(scan_paths(&s(&["C:\\x.exe"])).is_empty());
+    }
+
+    #[test]
+    fn report_link() {
+        assert_eq!(
+            report_arg(&s(&["smoky:report/IR_Scan_20261217_120000/"])).as_deref(),
+            Some("IR_Scan_20261217_120000")
+        );
+        assert!(report_arg(&s(&["smoky:report/File_Scan_1"])).is_none());
+        assert!(report_arg(&s(&["smoky:report/IR_Scan_..\\x"])).is_none());
+        assert!(report_arg(&s(&["smoky:report/IR_Scan_1&calc"])).is_none());
+        assert!(report_arg(&s(&["--scan", "C:\\x"])).is_none());
     }
 
     #[test]

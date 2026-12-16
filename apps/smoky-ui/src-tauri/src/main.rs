@@ -6,6 +6,7 @@
 
 mod commands;
 mod elevated;
+mod scheduled;
 mod shell;
 
 fn main() {
@@ -13,6 +14,9 @@ fn main() {
     match args.first().map(String::as_str) {
         Some(elevated::WORKER_FLAG) => std::process::exit(elevated::worker(&args[1..])),
         Some(elevated::AUDIT_FLAG) => std::process::exit(elevated::audit_worker(&args[1..])),
+        Some(elevated::SCHEDULE_FLAG) => std::process::exit(elevated::schedule_worker(&args[1..])),
+        // Из задания Планировщика: без окна
+        Some(smoky_app::schedule::RUN_FLAG) => std::process::exit(scheduled::run()),
         // Для установщика: язык пункта меню — вторым аргументом
         Some(shell::REGISTER_FLAG) => {
             let lang = args.get(1).map(String::as_str).unwrap_or("en");
@@ -27,6 +31,7 @@ fn main() {
         _ => {}
     }
     let startup = shell::scan_paths(&args);
+    let startup_report = shell::report_arg(&args);
     // Прокси из настроек — для всех загрузок с самого начала
     smoky_app::settings::Settings::load();
     tauri::Builder::default()
@@ -34,15 +39,23 @@ fn main() {
         // открытому окну и завершается
         .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
             commands::focus_main(app);
-            let paths = shell::scan_paths(argv.get(1..).unwrap_or_default());
+            let args = argv.get(1..).unwrap_or_default();
+            let paths = shell::scan_paths(args);
             if !paths.is_empty() {
                 let _ = tauri::Emitter::emit(app, "open-paths", paths);
+            }
+            // Клик по уведомлению проверки по расписанию
+            if let Some(id) = shell::report_arg(args) {
+                let _ = tauri::Emitter::emit(app, "open-report", id);
             }
         }))
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .manage(commands::State::default())
         .manage(commands::Startup(std::sync::Mutex::new(startup)))
+        .manage(commands::StartupReport(std::sync::Mutex::new(
+            startup_report,
+        )))
         .invoke_handler(tauri::generate_handler![
             commands::app_info,
             commands::db_info,
@@ -64,6 +77,10 @@ fn main() {
             commands::export_for_specialist,
             commands::cancel_export,
             commands::take_startup_paths,
+            commands::take_startup_report,
+            commands::schedule_status,
+            commands::schedule_apply,
+            commands::schedule_remove,
             commands::settings_get,
             commands::settings_set,
             commands::settings_reveal_key,
