@@ -349,9 +349,12 @@ pwsh -File .\scripts\build-portable.ps1
 - **受信任的启动器应用** 放进 `processes.trusted_launchers`。
 - **MITRE 规则** 是数据（带 `when` 条件的 `[[mitre]]`）：添加新技术无需修改代码。
 
+### 🤝 社区规则
+
+[`rules/community/`](rules/community/) 存放 smoky 根据用户报告编写的规则：针对已下载规则包漏报的 YARA 和 Sigma 规则，以及 `false-positives.toml`——需要忽略的规则包规则（YARA 规则可针对指定文件或全部忽略，Sigma 规则按 id 忽略）。它们内置在 smoky 中，只随版本发布更新；被忽略的匹配仍会以一条带列表的 INFO 显示，因此错误的条目不会悄悄掩盖威胁。可通过[误报](https://github.com/digital-bombyx/smoky/issues/new?template=false-positive.yml)或[漏报](https://github.com/digital-bombyx/smoky/issues/new?template=missed-detection.yml)表单报告；在应用中，发现项上的"报告误报"按钮会打开误报表单，并预先填好 smoky 版本、规则和文件哈希（不含路径和名称）。如何编写规则：[`rules/community/README.md`](rules/community/README.md)。
+
 ## 🗺️ 路线图
 
-- **社区规则。** 存放 smoky 自己的 YARA 和 Sigma 规则的文件夹，针对用户报告的误报和漏报，并为这两种情况提供 issue 模板。
 - **更多语言。** smoky 目前支持英文和俄文。欢迎以 pull request 的形式贡献翻译，中文界面也非常欢迎：应用的文本，包括每条发现的"这是什么 / 该怎么办"说明，都在 [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx) 中。不知道从哪里开始？开一个 issue，我们会帮忙。
 
 想要实现或已经在实现路线图中的某一项？请为它开一个 issue（见 [CONTRIBUTING.md](CONTRIBUTING.md#working-on-something-from-the-roadmap)），让其他人知道这一项已经有人在做。

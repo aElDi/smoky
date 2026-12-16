@@ -346,9 +346,12 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 - **Trusted launcher applications** go to `processes.trusted_launchers`.
 - **MITRE rules** are data (`[[mitre]]` with `when` conditions): new techniques are added without code changes.
 
+### 🤝 Community rules
+
+[`rules/community/`](rules/community/) holds smoky's own rules for what users report: YARA and Sigma rules for misses of the downloaded packs, and `false-positives.toml` with the pack rules to ignore (a YARA rule for given files or everywhere, a Sigma rule by id). They are built into smoky and change only with a release; ignored matches still show up as one INFO line with the list, so a wrong entry can't hide a threat unnoticed. Report through the [false positive](https://github.com/digital-bombyx/smoky/issues/new?template=false-positive.yml) or [missed detection](https://github.com/digital-bombyx/smoky/issues/new?template=missed-detection.yml) form; in the app, "Report a false positive" on a finding opens the first one with the smoky version, the rule and the file hash filled in (no paths or names). How to write a rule: [`rules/community/README.md`](rules/community/README.md).
+
 ## 🗺️ Roadmap
 
-- **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 
 Taking on a roadmap item, or already working on one? Open an issue for it (see [CONTRIBUTING.md](CONTRIBUTING.md#working-on-something-from-the-roadmap)), so others can see it's taken.

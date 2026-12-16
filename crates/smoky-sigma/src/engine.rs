@@ -258,6 +258,49 @@ impl Engine {
         }
     }
 
+    /// Проверка файла правил сообщества (для тестов в CI): файл загружается
+    /// целиком, у каждого документа есть `id`, `level`, `author` и
+    /// `references`. Возвращает id документов.
+    pub fn check_community(name: &str, text: &str) -> Result<Vec<String>, String> {
+        let mut e = Engine::default();
+        e.add(&format!("community/{name}"), text, &HashSet::new());
+        if let Some(s) = e.skipped.first() {
+            return Err(format!("{name}: not loaded: {:?}", s.reason));
+        }
+        if e.rules.is_empty() && e.correlations.is_empty() {
+            return Err(format!("{name}: no rules"));
+        }
+        let mut ids = Vec::new();
+        for doc in split_docs(text) {
+            let y: Yaml = serde_yaml::from_str(doc).map_err(|err| format!("{name}: {err}"))?;
+            let map = y
+                .as_mapping()
+                .ok_or_else(|| format!("{name}: not a YAML mapping"))?;
+            let id = string(map, "id");
+            if id.is_empty() {
+                return Err(format!("{name}: a rule without id"));
+            }
+            for key in ["level", "author"] {
+                if string(map, key).is_empty() {
+                    return Err(format!("{name}: {id}: no {key}"));
+                }
+            }
+            if strings(map, "references").is_empty() {
+                return Err(format!("{name}: {id}: no references (the issue)"));
+            }
+            ids.push(id);
+        }
+        Ok(ids)
+    }
+
+    /// Правила сообщества (`rules/community/sigma`): дают находки, как
+    /// скачанные, в отличие от базовых правил встроенных корреляций.
+    pub fn add_community(&mut self, files: &[(&str, &str)], skip_ids: &HashSet<String>) {
+        for (name, text) in files {
+            self.add(&format!("community/{name}"), text, skip_ids);
+        }
+    }
+
     /// Добавляет правила из текста одного файла.
     pub fn add(&mut self, file: &str, text: &str, skip_ids: &HashSet<String>) {
         self.files += 1;
@@ -546,6 +589,47 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn community_check() {
+        let good = r#"
+title: Test community rule
+id: 2f6d1c3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f
+status: experimental
+description: test
+author: smoky community
+references:
+    - https://github.com/digital-bombyx/smoky/issues/1
+logsource:
+    product: windows
+    service: system
+detection:
+    selection:
+        EventID: 7045
+        ImagePath|contains: '\Users\Public\'
+    condition: selection
+level: high
+"#;
+        assert_eq!(
+            Engine::check_community("good.yml", good).unwrap(),
+            ["2f6d1c3e-8a4b-4c1d-9e2f-0a1b2c3d4e5f"]
+        );
+        let no_refs = good.replace(
+            "references:\n    - https://github.com/digital-bombyx/smoky/issues/1\n",
+            "",
+        );
+        assert!(Engine::check_community("r.yml", &no_refs)
+            .unwrap_err()
+            .contains("references"));
+        let no_level = good.replace("level: high\n", "");
+        assert!(Engine::check_community("l.yml", &no_level)
+            .unwrap_err()
+            .contains("level"));
+        let linux = good.replace("product: windows\n    service: system", "product: linux");
+        assert!(Engine::check_community("x.yml", &linux)
+            .unwrap_err()
+            .contains("not loaded"));
+    }
 
     const PS_RULE: &str = r#"
 title: Malicious PowerShell Keywords

@@ -1,0 +1,60 @@
+name: False positive
+description: smoky flagged something that is clean.
+title: "False positive: "
+labels: ["false positive"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Known false positives go into smoky's [community list](https://github.com/digital-bombyx/smoky/tree/main/rules/community), so the fix reaches everyone with the next release.
+
+        **Never attach the file itself**, and remove user names, computer names and paths you don't want to share from anything you paste. A hash and a VirusTotal link are enough.
+  - type: input
+    id: version
+    attributes:
+      label: smoky version
+      description: About in the app, or `smoky-cli --version`.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it show up?
+      options:
+        - File scan
+        - System check (triage)
+        - Event logs (Sigma), on this computer or .evtx files
+        - Process memory
+    validations:
+      required: true
+  - type: input
+    id: rule
+    attributes:
+      label: Rule
+      description: The rule name (YARA, ClamAV) or rule id (Sigma) from the finding's technical details. For other findings, the category and message.
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: File SHA-256
+      description: For file and memory findings. Leave empty for event logs.
+  - type: input
+    id: link
+    attributes:
+      label: VirusTotal or other public link
+      placeholder: https://www.virustotal.com/gui/file/…
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it clean?
+      description: What the program is, who publishes it, whether it is signed, where you got it. For event logs, what was running at the time.
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Finding details (optional)
+      description: The finding's technical details from smoky, with personal data removed.
+      render: json

@@ -5,8 +5,9 @@ Thanks for helping. Bug reports, false-positive reports, rules and code are all 
 ## Reporting problems
 
 - **Security vulnerabilities:** privately, see [SECURITY.md](SECURITY.md).
-- **False positives in triage:** name the finding (category and message), say what the program really is, and attach the relevant part of `scan.json`. Remove user names and paths you don't want to share.
-- **Missed malware or a false positive in a file scan:** give the rule name and the file's SHA-256 and, if it's public, a link to MalwareBazaar or VirusTotal. Don't attach live samples to issues.
+- **False positives:** use the [false positive form](https://github.com/digital-bombyx/smoky/issues/new?template=false-positive.yml), or "Report a false positive" on the finding in the app, which fills in the version, the rule and the file hash. Say what the program really is; for triage findings attach the relevant part of `scan.json`. Remove user names and paths you don't want to share.
+- **Missed malware or attacks:** use the [missed detection form](https://github.com/digital-bombyx/smoky/issues/new?template=missed-detection.yml): the file's SHA-256 and, if it's public, a link to MalwareBazaar or VirusTotal, or the log events for an attack. Don't attach live samples to issues.
+- **Rules:** a fix for a false positive or a miss is usually a pull request to [`rules/community/`](rules/community/README.md).
 - **Bugs:** give the smoky version, whether you used the installer or the portable build, your Windows version, and the steps to reproduce.
 
 ## Working on something from the roadmap

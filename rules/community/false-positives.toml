@@ -1,0 +1,22 @@
+# Known false positives of the downloaded rule packs (YARA Forge, SigmaHQ,
+# ClamAV), reported by users. Built into smoky; see README.md in this folder.
+#
+# Every entry needs `issue` (the GitHub issue number) and `reason`.
+#
+# [[yara]]: a rule name, as shown in the finding details ("Rule"). It also
+# works for ClamAV signature names. With `sha256` the rule is ignored only
+# for these files; without it, everywhere.
+#
+#   [[yara]]
+#   rule = "SIGNATURE_BASE_Example_Rule"
+#   sha256 = ["0123…(64 hex characters)"]
+#   issue = 123
+#   reason = "Matches the installer of Example App 2.1, signed by Example Ltd."
+#
+# [[sigma]]: a rule id ("Rule id" in the finding details). The rule is not
+# loaded at all.
+#
+#   [[sigma]]
+#   id = "00000000-0000-0000-0000-000000000000"
+#   issue = 124
+#   reason = "Fires on every Windows Update run."

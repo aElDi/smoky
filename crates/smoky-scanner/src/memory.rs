@@ -93,6 +93,9 @@ pub struct MemorySummary {
     #[serde(default)]
     pub regions_failed: usize,
     pub hits: Vec<MemoryHit>,
+    /// Совпадения, убранные как известные ложные срабатывания.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suppressed: Vec<smoky_core::community::Suppressed>,
 }
 
 /// Уровень по оценке правил. Подпись exe здесь не понижает уровень:
@@ -111,6 +114,7 @@ enum Outcome {
         failed: usize,
         bytes: u64,
         hit: Option<MemoryHit>,
+        suppressed: Vec<smoky_core::community::Suppressed>,
     },
     Denied,
 }
@@ -157,6 +161,27 @@ fn scan_process(
     if res.is_err() {
         return Outcome::Denied;
     }
+    // Известные ложные срабатывания: у памяти нет хэша файла, так что
+    // подходят только записи без хэшей
+    let fp = smoky_core::community::FalsePositives::builtin();
+    let mut suppressed = Vec::new();
+    matches.retain(|m| match fp.yara_issue(&m.rule, "") {
+        Some(issue) => {
+            suppressed.push(smoky_core::community::Suppressed {
+                path: format!("{} (PID {})", t.name, t.pid),
+                rule: m.rule.clone(),
+                issue,
+            });
+            false
+        }
+        None => true,
+    });
+    if !suppressed.is_empty() {
+        for h in &mut hits {
+            h.rules.retain(|r| !suppressed.iter().any(|s| &s.rule == r));
+        }
+        hits.retain(|h| !h.rules.is_empty());
+    }
     matches.sort_by_key(|m| std::cmp::Reverse(m.score));
     let hit = (!matches.is_empty()).then(|| MemoryHit {
         pid: t.pid,
@@ -171,6 +196,7 @@ fn scan_process(
         failed,
         bytes,
         hit,
+        suppressed,
     }
 }
 
@@ -218,7 +244,9 @@ pub fn scan(
                 failed,
                 bytes,
                 hit,
+                suppressed,
             } => {
+                summary.suppressed.extend(suppressed);
                 summary.processes_scanned += 1;
                 summary.regions_scanned += regions;
                 summary.regions_failed += failed;
@@ -272,6 +300,10 @@ pub fn findings(summary: &MemorySummary) -> Vec<Finding> {
         ));
     }
     out.push(Finding::new("Memory Scan", Severity::Info, msg));
+    out.extend(crate::scan::suppressed_finding(
+        "Memory Scan",
+        &summary.suppressed,
+    ));
     out
 }
 

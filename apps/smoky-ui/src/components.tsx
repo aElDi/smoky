@@ -14,6 +14,7 @@ import {
   ExternalLink,
   Info,
   TriangleAlert,
+  Flag,
   FolderOpen,
   Globe,
   Loader2,
@@ -270,6 +271,41 @@ export function ConfirmDialog({
   );
 }
 
+/** Форма «False positive» на GitHub, заполненная тем, что не раскрывает
+ *  ничего личного: версия, правило, хэш файла. Пути, имена пользователя и
+ *  компьютера не передаются; отправляет форму сам пользователь. Только для
+ *  находок по правилам: YARA и ClamAV (файлы, память) и Sigma. */
+export function falsePositiveUrl(f: Finding, version: string): string | null {
+  if (f.severity === "INFO") return null;
+  const d = f.data as Record<string, unknown> | null | undefined;
+  if (!d || Array.isArray(d)) return null;
+  const top = Array.isArray(d.matches) ? (d.matches[0] as { rule?: unknown } | undefined) : undefined;
+  let rule = "";
+  let sha256 = "";
+  if ((f.category === "File Scan" || f.category === "Memory Scan") && typeof top?.rule === "string") {
+    rule = top.rule;
+    if (typeof d.sha256 === "string") sha256 = d.sha256;
+  } else if (typeof d.rule_id === "string") {
+    rule = d.rule_id;
+  }
+  return rule ? fpFormUrl(rule, sha256, version) : null;
+}
+
+function fpFormUrl(rule: string, sha256: string, version: string): string {
+  const q = new URLSearchParams({ template: "false-positive.yml", title: `False positive: ${rule}`, version, rule });
+  if (sha256) q.set("sha256", sha256);
+  return `https://github.com/digital-bombyx/smoky/issues/new?${q}`;
+}
+
+function ReportFpButton({ url }: { url: string }) {
+  const { t } = useI18n();
+  return (
+    <button className="btn sm ghost" title={t("findings.reportFpHint")} onClick={() => openUrl(url).catch(() => {})}>
+      <Flag size={14} aria-hidden /> {t("findings.reportFp")}
+    </button>
+  );
+}
+
 function mitreUrl(id: string) {
   const [tech, sub] = id.split(".");
   return `https://attack.mitre.org/techniques/${tech}/${sub ? sub + "/" : ""}`;
@@ -296,7 +332,7 @@ function useFindingText() {
 
 function FindingItem({ f }: { f: Finding }) {
   const { t, tCat, explain, tMitre } = useI18n();
-  const { settings, setTrusted } = useStore();
+  const { settings, setTrusted, info } = useStore();
   const text = useFindingText();
   const [open, setOpen] = useState(false);
   const [tech, setTech] = useState(false);
@@ -312,6 +348,7 @@ function FindingItem({ f }: { f: Finding }) {
   const itemKeys = new Set((settings?.trusted ?? []).map((x) => x.key));
   const itemTrust = (i: unknown) => ({ key: itemTrustKey(f.category, i), label: `${tCat(f.category)}: ${itemLabel(i)}` });
   const canTrust = f.severity !== "INFO";
+  const fpUrl = info ? falsePositiveUrl(f, info.version) : null;
   return (
     <div className={`finding ${f.severity}`}>
       {expandable ? (
@@ -411,6 +448,7 @@ function FindingItem({ f }: { f: Finding }) {
                 <ShieldCheck size={14} /> {trusted ? t("findings.untrust") : t("findings.trust")}
               </button>
             )}
+            {fpUrl && <ReportFpButton url={fpUrl} />}
             {hasData && (
               <button className="btn sm ghost" aria-expanded={tech} onClick={() => setTech(!tech)}>
                 {tech ? <ChevronDown size={14} /> : <ChevronRight size={14} />} {t("findings.tech")}
@@ -493,7 +531,7 @@ export function FindingList({
 export function DetectionItem({ d, quarantineId }: { d: Detection; quarantineId?: string }) {
   const { t, lang } = useI18n();
   const nav = useNav();
-  const { refreshQuarantine, settings, setTrusted } = useStore();
+  const { refreshQuarantine, settings, setTrusted, info } = useStore();
   const [state, setState] = useState<"idle" | "busy" | "done">(quarantineId ? "done" : "idle");
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -604,6 +642,7 @@ export function DetectionItem({ d, quarantineId }: { d: Detection; quarantineId?
             >
               <ShieldCheck size={14} /> {trusted ? t("findings.untrust") : t("findings.trust")}
             </button>
+            {info && d.matches[0] && <ReportFpButton url={fpFormUrl(d.matches[0].rule, d.sha256, info.version)} />}
           </div>
         )}
         <ErrorLine text={err} />
