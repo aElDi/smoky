@@ -12,6 +12,7 @@ pub mod export;
 pub mod mcp;
 pub mod paths;
 pub mod reports;
+pub mod selfcheck;
 pub mod settings;
 
 use chrono::Local;
@@ -210,6 +211,10 @@ pub fn triage(
             ));
         }
     }
+    // Самопроверка: свои файлы и пакеты правил. Список хэшей с GitHub —
+    // только если пользователь разрешил проверку обновлений
+    let network = settings::Settings::load().updates.auto_check;
+    findings.extend(selfcheck::triage(&state, network));
     sort_findings(&mut findings);
 
     let report = Report {

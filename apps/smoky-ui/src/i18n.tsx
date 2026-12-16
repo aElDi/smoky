@@ -962,6 +962,17 @@ const categories: Record<string, { ru: string; what: [string, string]; todo?: [s
     what: ["Monitored system files changed since the previous check.", "Контролируемые системные файлы изменились с прошлой проверки."],
     todo: ["Normal after Windows updates; otherwise scan the changed file.", "После обновления Windows это нормально; иначе проверьте изменённый файл."],
   },
+  "Self-Check": {
+    ru: "Самопроверка smoky",
+    what: [
+      "Whether smoky itself is intact: its files match the ones published in the release, and the downloaded rules (YARA, Sigma, abuse.ch feeds, ClamAV database) haven't disappeared or changed since the last check. Malware can blind a scanner without touching anything else.",
+      "Цел ли сам smoky: его файлы совпадают с опубликованными в релизе, а скачанные правила (YARA, Sigma, фиды abuse.ch, база ClamAV) не пропали и не изменились с прошлой проверки. Вредонос может «ослепить» сканер, больше ничего не трогая.",
+    ],
+    todo: [
+      "If smoky's files differ from the release, don't trust this check: download smoky again from GitHub and check the computer with another tool too. If rules disappeared or changed, download them again (Overview page); an antivirus sometimes deletes rule files by itself, because YARA rules contain malware strings.",
+      "Если файлы smoky отличаются от релиза, не доверяйте этой проверке: скачайте smoky заново с GitHub и проверьте компьютер ещё и другим средством. Если правила пропали или изменились, скачайте их заново (страница «Обзор»): антивирус иногда сам удаляет файлы правил, потому что в правилах YARA есть строки вредоносов.",
+    ],
+  },
   "Baseline Diff": {
     ru: "Изменения с прошлой проверки",
     what: ["What changed in the system since last time: new services, autostart, tasks.", "Что изменилось в системе с прошлого раза: новые службы, автозапуск, задания."],

@@ -28,6 +28,9 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
   TAG: ${{ github.event.release.tag_name || inputs.tag }}
+  # Официальная сборка: smoky сверяет свои файлы со списком хэшей релиза
+  # (самопроверка). У сборки из исходников списка нет — она не сверяет.
+  SMOKY_OFFICIAL_BUILD: "1"
 
 jobs:
   windows:
@@ -63,6 +66,26 @@ jobs:
           $setup = @(Get-ChildItem target/release/bundle/nsis/*-setup.exe)
           if ($setup.Count -ne 1) { throw "Ожидался один установщик, найдено: $($setup.Count)" }
           Copy-Item $setup[0] "$out/smoky-$ver-setup-x64.exe"
+
+          # Хэши файлов, которые smoky сверяет при самопроверке: что ставит
+          # установщик (smoky.exe из tauri build отличается от портативного)
+          # и что лежит в портативной сборке. Установщик ставим тихо во
+          # временный каталог и удаляем после.
+          $inst = Join-Path $env:RUNNER_TEMP 'smoky-install'
+          $p = Start-Process $setup[0] -ArgumentList '/S', "/D=$inst" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Установщик: код $($p.ExitCode)" }
+          $lines = foreach ($root in @($inst, (Resolve-Path dist/smoky-portable).Path)) {
+            Get-ChildItem $root -Recurse -File |
+              Where-Object { $_.Name -notmatch '^uninstall\.exe$' } |
+              ForEach-Object {
+                $rel = $_.FullName.Substring($root.Length).TrimStart('\').Replace('\', '/')
+                "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $rel"
+              }
+          }
+          $lines | Sort-Object -Unique | Set-Content -Encoding ascii "$out/smoky-$ver-files.sha256"
+          if (-not (Select-String "$out/smoky-$ver-files.sha256" -Pattern '  smoky\.exe$' -Quiet)) { throw 'В списке нет smoky.exe' }
+          $un = Join-Path $inst 'uninstall.exe'
+          if (Test-Path $un) { Start-Process $un -ArgumentList '/S' -Wait }
           Get-ChildItem $out -File | ForEach-Object {
             "$((Get-FileHash $_ -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
           } | Set-Content -Encoding ascii "$out/SHA256SUMS.txt"
