@@ -2,7 +2,7 @@
 // ИИ-ассистент, доверенное. Всё сохраняется сразу.
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { CircleCheck, CircleHelp, CircleX, Eye, EyeOff, Loader2, Trash2 } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleHelp, CircleX, Eye, EyeOff, Loader2, Trash2 } from "lucide-react";
 import {
   api,
   errorText,
@@ -22,10 +22,13 @@ import { useStore } from "../store";
 
 function Section({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
-    <section className="card stack settings-section" id={id} aria-labelledby={`${id}-h`}>
-      <h2 id={`${id}-h`}>{title}</h2>
-      {children}
-    </section>
+    <details className="card disclosure" id={id} open={id === "general"}>
+      <summary>
+        {title}
+        <ChevronDown size={16} aria-hidden />
+      </summary>
+      <div className="stack">{children}</div>
+    </details>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { File, FilePlus, FolderPlus, Loader2, Play, ShieldCheck, ShieldX, Square, Trash2, TriangleAlert, X } from "lucide-react";
+import { File, Files, FilePlus, FolderPlus, Loader2, Play, ShieldCheck, ShieldX, Square, Trash2, TriangleAlert, X } from "lucide-react";
 import {
   counts,
   detectionsOf,
@@ -191,6 +191,22 @@ export function Scan() {
 
   const r = scan.result;
 
+  const actions = (
+    <div className="row">
+      <button className="btn" onClick={() => pick(false)} disabled={running}>
+        <FilePlus size={15} /> {t("scan.addFiles")}
+      </button>
+      <button className="btn" onClick={() => pick(true)} disabled={running}>
+        <FolderPlus size={15} /> {t("scan.addFolder")}
+      </button>
+      {scan.targets.length > 0 && (
+        <button className="btn ghost" onClick={() => setTargets([])} disabled={running}>
+          <Trash2 size={15} /> {t("scan.clear")}
+        </button>
+      )}
+    </div>
+  );
+
   return (
     <>
       <div className="page-head">
@@ -200,23 +216,12 @@ export function Scan() {
       <DbStaleBanner />
       <div className="stack">
         <div className="card stack">
-          <div className="row">
-            <button className="btn" onClick={() => pick(false)} disabled={running}>
-              <FilePlus size={15} /> {t("scan.addFiles")}
-            </button>
-            <button className="btn" onClick={() => pick(true)} disabled={running}>
-              <FolderPlus size={15} /> {t("scan.addFolder")}
-            </button>
-            {scan.targets.length > 0 && (
-              <button className="btn ghost" onClick={() => setTargets([])} disabled={running}>
-                <Trash2 size={15} /> {t("scan.clear")}
-              </button>
-            )}
-          </div>
-
+          {scan.targets.length > 0 && actions}
           {scan.targets.length === 0 ? (
             <div className={`dropzone ${over ? "over" : ""}`}>
-              {over ? t("scan.drop") : t("scan.empty")}
+              <Files size={36} strokeWidth={1.4} aria-hidden />
+              {!info?.is_admin && <strong>{over ? t("scan.drop") : t("scan.empty")}</strong>}
+              {actions}
               {!over && info?.is_admin && <div className="small muted">{t("scan.dropAdmin")}</div>}
             </div>
           ) : (

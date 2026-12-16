@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import {
+  ChevronDown,
   FileText,
   FolderOpen,
   Loader2,
@@ -159,44 +160,47 @@ function EvtxCard() {
   const c = result ? counts(splitTrusted(result.report.findings, settings).shown) : null;
   return (
     <>
-      <div className="card stack">
-        <h3 className="row">
+      <details className="card disclosure">
+        <summary>
           <ScrollText size={16} aria-hidden /> {t("logs.title")}
-        </h3>
-        <div className="muted small">{t("logs.text")}</div>
-        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-          <button className="btn" onClick={() => pick(false)} disabled={running}>
-            {running ? <Loader2 size={14} className="spin" /> : <FileText size={14} />}
-            {running ? t("logs.running") : t("logs.files")}
-          </button>
-          <button className="btn" onClick={() => pick(true)} disabled={running}>
-            <FolderOpen size={14} /> {t("logs.folder")}
-          </button>
-          {running && (
-            <button
-              className="btn"
-              onClick={() => {
-                setCancelling(true);
-                api.cancelLogScan().catch(() => {});
-              }}
-              disabled={cancelling}
-            >
-              {cancelling ? <Loader2 size={13} className="spin" /> : <Square size={13} />}
-              {cancelling ? t("triage.cancelling") : t("triage.cancel")}
+          <ChevronDown size={16} aria-hidden />
+        </summary>
+        <div className="stack">
+          <div className="muted small">{t("logs.text")}</div>
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <button className="btn" onClick={() => pick(false)} disabled={running}>
+              {running ? <Loader2 size={14} className="spin" /> : <FileText size={14} />}
+              {running ? t("logs.running") : t("logs.files")}
             </button>
-          )}
-        </div>
-        {running && (
-          <div className="stack" style={{ gap: 8 }}>
-            <Progress value={progress ? progress.step / progress.total : 0} indeterminate={!progress} label={t("logs.running")} />
-            <div className="muted small mono path" aria-live="polite">
-              {progress ? t("logs.step", { step: progress.step, total: progress.total, what: progress.what }) : "…"}
-            </div>
+            <button className="btn" onClick={() => pick(true)} disabled={running}>
+              <FolderOpen size={14} /> {t("logs.folder")}
+            </button>
+            {running && (
+              <button
+                className="btn"
+                onClick={() => {
+                  setCancelling(true);
+                  api.cancelLogScan().catch(() => {});
+                }}
+                disabled={cancelling}
+              >
+                {cancelling ? <Loader2 size={13} className="spin" /> : <Square size={13} />}
+                {cancelling ? t("triage.cancelling") : t("triage.cancel")}
+              </button>
+            )}
           </div>
-        )}
-        <div className="muted small">{t("logs.howto")}</div>
-        <ErrorLine text={err} />
-      </div>
+          {running && (
+            <div className="stack" style={{ gap: 8 }}>
+              <Progress value={progress ? progress.step / progress.total : 0} indeterminate={!progress} label={t("logs.running")} />
+              <div className="muted small mono path" aria-live="polite">
+                {progress ? t("logs.step", { step: progress.step, total: progress.total, what: progress.what }) : "…"}
+              </div>
+            </div>
+          )}
+          <div className="muted small">{t("logs.howto")}</div>
+          <ErrorLine text={err} />
+        </div>
+      </details>
       {result && c && (
         <>
           <div className="card big-result" role="status">
@@ -290,69 +294,72 @@ function ExportCard() {
     .join(", ");
 
   return (
-    <div className="card stack">
-      <h3 className="row">
+    <details className="card disclosure">
+      <summary>
         <Package size={16} aria-hidden /> {t("export.title")}
-      </h3>
-      <div className="muted small">{t("export.text")}</div>
-      <div className="small">
-        <TriangleAlert size={13} aria-hidden style={{ verticalAlign: "-2px" }} /> {t("export.privacy")}
-      </div>
-      <div className="muted small">
-        {latest ? t("export.reportFrom", { date: formatDate(latest.started, lang) }) : t("export.noReport")}
-      </div>
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-        <label className="row small" style={{ gap: 6 }}>
-          {t("export.days")}
-          <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={running}>
-            {EXPORT_DAYS.map((d) => (
-              <option key={d} value={d}>
-                {t(d === 1 ? "export.days1" : d === 7 ? "export.days7" : d === 30 ? "export.days30" : "export.daysAll")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button className="btn" onClick={run} disabled={running || triage.running}>
-          {running ? <Loader2 size={14} className="spin" /> : <Package size={14} />}
-          {running ? t("export.running") : t("export.run")}
-        </button>
-        {running && (
-          <button
-            className="btn"
-            onClick={() => {
-              setCancelling(true);
-              api.cancelExport().catch(() => {});
-            }}
-            disabled={cancelling}
-          >
-            {cancelling ? <Loader2 size={13} className="spin" /> : <Square size={13} />}
-            {cancelling ? t("triage.cancelling") : t("triage.cancel")}
+        <ChevronDown size={16} aria-hidden />
+      </summary>
+      <div className="stack">
+        <div className="muted small">{t("export.text")}</div>
+        <div className="small">
+          <TriangleAlert size={13} aria-hidden style={{ verticalAlign: "-2px" }} /> {t("export.privacy")}
+        </div>
+        <div className="muted small">
+          {latest ? t("export.reportFrom", { date: formatDate(latest.started, lang) }) : t("export.noReport")}
+        </div>
+        <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+          <label className="row small" style={{ gap: 6 }}>
+            {t("export.days")}
+            <select value={days} onChange={(e) => setDays(Number(e.target.value))} disabled={running}>
+              {EXPORT_DAYS.map((d) => (
+                <option key={d} value={d}>
+                  {t(d === 1 ? "export.days1" : d === 7 ? "export.days7" : d === 30 ? "export.days30" : "export.daysAll")}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="btn" onClick={run} disabled={running || triage.running}>
+            {running ? <Loader2 size={14} className="spin" /> : <Package size={14} />}
+            {running ? t("export.running") : t("export.run")}
           </button>
-        )}
-      </div>
-      {info && !info.is_admin && <div className="muted small">{t("export.uac")}</div>}
-      {running && (
-        <div className="stack" style={{ gap: 8 }}>
-          <Progress value={progress ? progress.step / progress.total : 0} indeterminate={!progress} label={t("export.running")} />
-          <div className="muted small" aria-live="polite">
-            {progress ? t("export.step", { step: progress.step, total: progress.total, what: stepName(progress.what) }) : "…"}
-          </div>
-        </div>
-      )}
-      {result && (
-        <div className="stack" style={{ gap: 4 }} role="status">
-          <div className="small">
-            {t("export.done", { path: result.path, size: formatBytes(result.size, lang) })}{" "}
-            <button className="btn sm" onClick={() => revealItemInDir(result.path).catch(() => {})}>
-              <FolderOpen size={13} /> {t("export.show")}
+          {running && (
+            <button
+              className="btn"
+              onClick={() => {
+                setCancelling(true);
+                api.cancelExport().catch(() => {});
+              }}
+              disabled={cancelling}
+            >
+              {cancelling ? <Loader2 size={13} className="spin" /> : <Square size={13} />}
+              {cancelling ? t("triage.cancelling") : t("triage.cancel")}
             </button>
-          </div>
-          {channels("denied") && <div className="muted small">{t("export.denied", { 0: channels("denied") })}</div>}
-          {channels("missing") && <div className="muted small">{t("export.missing", { 0: channels("missing") })}</div>}
-          {failed && <div className="error-text small">{t("export.failed", { 0: failed })}</div>}
+          )}
         </div>
-      )}
-      <ErrorLine text={err} />
-    </div>
+        {info && !info.is_admin && <div className="muted small">{t("export.uac")}</div>}
+        {running && (
+          <div className="stack" style={{ gap: 8 }}>
+            <Progress value={progress ? progress.step / progress.total : 0} indeterminate={!progress} label={t("export.running")} />
+            <div className="muted small" aria-live="polite">
+              {progress ? t("export.step", { step: progress.step, total: progress.total, what: stepName(progress.what) }) : "…"}
+            </div>
+          </div>
+        )}
+        {result && (
+          <div className="stack" style={{ gap: 4 }} role="status">
+            <div className="small">
+              {t("export.done", { path: result.path, size: formatBytes(result.size, lang) })}{" "}
+              <button className="btn sm" onClick={() => revealItemInDir(result.path).catch(() => {})}>
+                <FolderOpen size={13} /> {t("export.show")}
+              </button>
+            </div>
+            {channels("denied") && <div className="muted small">{t("export.denied", { 0: channels("denied") })}</div>}
+            {channels("missing") && <div className="muted small">{t("export.missing", { 0: channels("missing") })}</div>}
+            {failed && <div className="error-text small">{t("export.failed", { 0: failed })}</div>}
+          </div>
+        )}
+        <ErrorLine text={err} />
+      </div>
+    </details>
   );
 }

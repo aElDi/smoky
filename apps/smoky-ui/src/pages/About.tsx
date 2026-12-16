@@ -7,6 +7,7 @@ import { ErrorLine, LinkButton } from "../components";
 import { formatDate, useI18n } from "../i18n";
 import { useStore } from "../store";
 
+const preview = import.meta.env.MODE === "preview";
 const REPO = "https://github.com/digital-bombyx/smoky";
 
 export function About() {
@@ -17,7 +18,7 @@ export function About() {
       <div className="page-head row" style={{ gap: 18 }}>
         <img src={logo} width={72} height={72} alt="" className="about-logo" />
         <div>
-          <h1>smoky {info?.version}</h1>
+          <h1>smoky {info?.version}{preview && "-preview"}</h1>
           <p>{t("about.text")}</p>
         </div>
       </div>
@@ -41,7 +42,7 @@ export function About() {
         <div>GPL-3.0 + NOTICE</div>
         <div className="k">{t("about.source")}</div>
         <div>
-          <LinkButton href={REPO}>smoky by digital-bombyx</LinkButton>
+          <LinkButton href={REPO}>{preview && "Based on "}smoky by digital-bombyx</LinkButton>
         </div>
         <div className="k">{t("about.thanks")}</div>
         <div className="muted">

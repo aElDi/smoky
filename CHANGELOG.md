@@ -4,6 +4,10 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+
+- Refreshed the app icon and desktop interface. Settings and advanced diagnostic tools now expand in place. Overview now groups the latest system and file results, distinguishes warnings from alerts, and keeps rule updates in expandable rows. Both checks and individual reports remain accessible from Overview.
+
 ## [0.4.0] — 2026-12-17
 
 ### Added
