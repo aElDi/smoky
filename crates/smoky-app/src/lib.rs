@@ -234,25 +234,65 @@ pub fn triage(
     })
 }
 
+/// Правила Sigma, которые не загружать: `skip_ids` пользователя и
+/// известные ложные срабатывания из списка сообщества.
+fn sigma_skip(rules: &Rules) -> std::collections::HashSet<String> {
+    rules
+        .sigma
+        .skip_ids
+        .iter()
+        .cloned()
+        .chain(
+            smoky_core::community::FalsePositives::builtin()
+                .sigma_ids()
+                .map(str::to_owned),
+        )
+        .collect()
+}
+
+/// INFO о правилах Sigma, отключённых как известные ложные срабатывания:
+/// ошибочная запись в списке должна быть заметна.
+pub fn sigma_suppressed_finding() -> Option<Finding> {
+    let list = &smoky_core::community::FalsePositives::builtin().sigma;
+    (!list.is_empty()).then(|| {
+        Finding::new(
+            smoky_analysis::sigma::CAT,
+            Severity::Info,
+            format!(
+                "{} Sigma rule(s) turned off as known false positives (community list)",
+                list.len()
+            ),
+        )
+        .with_data(
+            list.iter()
+                .map(|s| serde_json::json!({ "id": s.id, "issue": s.issue, "reason": s.reason }))
+                .collect::<Vec<_>>(),
+        )
+    })
+}
+
 /// Журналы событий за `rules.sigma.window_days` дней через скачанный пакет
 /// Sigma. Пакета нет — одна INFO-находка с подсказкой, как его скачать.
 fn sigma_findings(rules: &Rules, cancelled: &dyn Fn() -> bool) -> Result<Vec<Finding>> {
     let Some(info) = sigma_status() else {
         return Ok(vec![smoky_analysis::sigma::not_installed()]);
     };
-    let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
+    let skip = sigma_skip(rules);
     let dir = paths::sigma_dir().join("rules").join("windows");
     let Ok(mut engine) = smoky_sigma::Engine::load_dir(&dir, &skip) else {
         return Ok(vec![smoky_analysis::sigma::not_installed()]);
     };
     engine.add_builtin(&skip);
+    engine.add_community(smoky_core::community::SIGMA, &skip);
     let result = smoky_collectors::events::sigma_scan(&engine, rules.sigma.window_days, cancelled)
         .ok_or(AppError::Cancelled)?;
     let package = smoky_analysis::sigma::Package {
         name: info.package,
         tag: info.tag,
     };
-    Ok(smoky_analysis::sigma::findings(&engine, &result, &package))
+    let mut out = smoky_analysis::sigma::findings(&engine, &result, &package);
+    out.extend(sigma_suppressed_finding());
+    Ok(out)
 }
 
 /// Предел числа файлов `.evtx` за одну проверку (папка с архивом журналов).
@@ -324,11 +364,12 @@ pub fn scan_event_logs(
     };
     let rules_path = opts.rules.clone().unwrap_or_else(paths::rules_file);
     let rules = Rules::load_or_builtin(&rules_path)?;
-    let skip: std::collections::HashSet<String> = rules.sigma.skip_ids.iter().cloned().collect();
+    let skip = sigma_skip(&rules);
     let dir = paths::sigma_dir().join("rules").join("windows");
     let mut engine = smoky_sigma::Engine::load_dir(&dir, &skip)
         .map_err(|_| AppError::Io("@sigma_missing".into()))?;
     engine.add_builtin(&skip);
+    engine.add_community(smoky_core::community::SIGMA, &skip);
     let started = Local::now();
     let result = smoky_collectors::events::sigma_scan_files(&engine, &files, &cancelled, progress)
         .ok_or(AppError::Cancelled)?;
@@ -337,6 +378,7 @@ pub fn scan_event_logs(
         tag: info.tag,
     };
     let mut findings = smoky_analysis::sigma::findings(&engine, &result, &package);
+    findings.extend(sigma_suppressed_finding());
     sort_findings(&mut findings);
     let report = Report {
         smoky_version: smoky_core::VERSION.to_string(),
@@ -815,4 +857,39 @@ pub fn scan_files(
         report_path,
         summary,
     })
+}
+
+#[cfg(test)]
+mod community_tests {
+    use std::collections::HashSet;
+
+    #[test]
+    fn community_sigma_rules_are_valid_and_unique() {
+        let mut seen = HashSet::new();
+        let off: HashSet<&str> = smoky_core::community::FalsePositives::builtin()
+            .sigma_ids()
+            .collect();
+        for (name, text) in smoky_core::community::SIGMA {
+            for id in smoky_sigma::Engine::check_community(name, text).unwrap() {
+                assert!(
+                    !off.contains(id.as_str()),
+                    "{name}: {id} is in false-positives.toml"
+                );
+                assert!(seen.insert(id.clone()), "{name}: duplicate id {id}");
+            }
+        }
+    }
+
+    #[test]
+    fn community_rules_load_next_to_the_builtin_ones() {
+        let skip = super::sigma_skip(&smoky_core::Rules::builtin());
+        let mut engine = smoky_sigma::Engine::default();
+        engine.add_builtin(&skip);
+        let before = engine.rules().len() + engine.correlations().len();
+        engine.add_community(smoky_core::community::SIGMA, &skip);
+        assert!(engine.skipped().is_empty(), "{:?}", engine.skipped());
+        if !smoky_core::community::SIGMA.is_empty() {
+            assert!(engine.rules().len() + engine.correlations().len() > before);
+        }
+    }
 }

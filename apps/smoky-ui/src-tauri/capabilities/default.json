@@ -24,6 +24,9 @@
           "url": "https://github.com/*"
         },
         {
+          "url": "https://github.com/digital-bombyx/smoky/issues/new?*"
+        },
+        {
           "url": "https://v2.tauri.app/*"
         },
         {

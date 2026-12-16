@@ -18,6 +18,7 @@ smoky is an on-demand antivirus and triage tool for Windows: Rust crates, a Taur
 | `apps/smoky-ui/src-tauri` | Tauri commands (`commands.rs`), the elevated worker (`elevated.rs`). |
 | `apps/smoky-ui/src` | React UI. All strings in `i18n.tsx`, backend calls in `api.ts`. |
 | `rules/default.toml` | Process lists, whitelists, MITRE mapping. Embedded into the binary. |
+| `rules/community/` | Community YARA and Sigma rules and `false-positives.toml` for reported misses and false positives. Embedded by `crates/smoky-core/build.rs`; `cargo test` checks every file. See its README. |
 | `site/` | GitHub Pages site. `docs/images/` holds README pictures. |
 
 ## Commands

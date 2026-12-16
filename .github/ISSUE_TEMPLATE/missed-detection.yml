@@ -1,0 +1,59 @@
+name: Missed detection
+description: smoky didn't flag malware or an attack it should have found.
+title: "Missed detection: "
+labels: ["missed detection"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Misses are fixed with smoky's own [community rules](https://github.com/digital-bombyx/smoky/tree/main/rules/community) (YARA for files and memory, Sigma for event logs), which ship with the next release.
+
+        **Never attach live malware** to an issue: give the hash and a public link (MalwareBazaar, VirusTotal, a vendor report). Remove user names, computer names and paths you don't want to share from anything you paste.
+  - type: input
+    id: version
+    attributes:
+      label: smoky version
+      description: About in the app, or `smoky-cli --version`.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What was missed?
+      options:
+        - A malicious file (file scan)
+        - Something running or persisting on the system (system check)
+        - An attack visible in the Windows event logs (Sigma)
+        - Code in process memory
+    validations:
+      required: true
+  - type: input
+    id: sha256
+    attributes:
+      label: SHA-256
+      description: For files. Several hashes are fine, one per line in the description below.
+  - type: input
+    id: link
+    attributes:
+      label: Public link
+      description: MalwareBazaar, VirusTotal, a vendor or researcher report.
+  - type: textarea
+    id: what
+    attributes:
+      label: What should smoky have found?
+      description: The malware family or technique, and what it does on the system (files, registry, services, scheduled tasks, network). For event logs, the event IDs and fields that show it.
+    validations:
+      required: true
+  - type: textarea
+    id: events
+    attributes:
+      label: Log events (optional)
+      description: The relevant events as XML or JSON, with personal data removed.
+      render: xml
+  - type: textarea
+    id: rule
+    attributes:
+      label: Proposed rule (optional)
+      description: A YARA or Sigma rule, if you have one. See rules/community/README.md for what a rule needs.
+      render: yaml

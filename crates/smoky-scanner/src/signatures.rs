@@ -71,7 +71,14 @@ pub struct SignatureDb {
 /// Имя файла кэша для текущих встроенных правил.
 pub fn compiled_file() -> String {
     use sha2::{Digest, Sha256};
-    let h = hex::encode(Sha256::digest(BUILTIN.as_bytes()));
+    let mut d = Sha256::new();
+    d.update(BUILTIN.as_bytes());
+    for (name, text) in smoky_core::community::YARA {
+        d.update(name.as_bytes());
+        d.update([0]);
+        d.update(text.as_bytes());
+    }
+    let h = hex::encode(d.finalize());
     format!("compiled-{}.smk", &h[..12])
 }
 
@@ -140,6 +147,32 @@ pub fn source_files(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
+/// Проверка файла правил сообщества (для тестов в CI): собирается сам по
+/// себе, у каждого правила в `meta` есть `author`, `description`,
+/// `reference` и `score`. Возвращает имена правил.
+pub fn check_community(name: &str, text: &str) -> Result<Vec<String>, String> {
+    let mut c = yara_x::Compiler::new();
+    c.relaxed_re_syntax(true);
+    c.add_source(yara_x::SourceCode::from(text).with_origin(name))
+        .map_err(|e| format!("{name}: {e}"))?;
+    let rules = c.build();
+    let mut names = Vec::new();
+    for r in rules.iter() {
+        let keys: Vec<&str> = r.metadata().map(|(k, _)| k).collect();
+        if let Some(missing) = ["author", "description", "reference", "score"]
+            .into_iter()
+            .find(|k| !keys.contains(k))
+        {
+            return Err(format!("{name}: {}: no meta {missing}", r.identifier()));
+        }
+        names.push(r.identifier().to_string());
+    }
+    if names.is_empty() {
+        return Err(format!("{name}: no rules"));
+    }
+    Ok(names)
+}
+
 /// Имя пространства имён для файла: правила из разных файлов не
 /// конфликтуют по именам.
 fn namespace(path: &Path) -> String {
@@ -160,6 +193,13 @@ pub fn compile(files: &[PathBuf]) -> Result<(yara_x::Rules, Vec<SourceReport>), 
     compiler
         .add_source(BUILTIN)
         .expect("встроенные правила собираются");
+    // Правила сообщества (rules/community/yara): проверены тестами,
+    // но правило с ошибкой не должно ломать остальные
+    compiler.new_namespace(smoky_core::community::YARA_NAMESPACE);
+    for (name, text) in smoky_core::community::YARA {
+        let _ = compiler
+            .add_source(yara_x::SourceCode::from(*text).with_origin(format!("community/{name}")));
+    }
     let mut reports = Vec::new();
     for f in files {
         let bytes = crate::store::read(f).map_err(|e| DbError::Io(f.clone(), e))?;
@@ -181,7 +221,10 @@ pub fn compile(files: &[PathBuf]) -> Result<(yara_x::Rules, Vec<SourceReport>), 
     let rules = compiler.build();
     let from_files = rules
         .iter()
-        .filter(|r| r.namespace() != BUILTIN_NAMESPACE)
+        .filter(|r| {
+            r.namespace() != BUILTIN_NAMESPACE
+                && r.namespace() != smoky_core::community::YARA_NAMESPACE
+        })
         .count();
     if !files.is_empty() && from_files == 0 {
         let first = reports
@@ -290,6 +333,30 @@ impl SignatureDb {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn community_rules_are_valid_and_unique() {
+        let builtin = check_community("smoky.yar", BUILTIN).unwrap();
+        let mut seen: std::collections::HashSet<String> = builtin.into_iter().collect();
+        for (name, text) in smoky_core::community::YARA {
+            for rule in check_community(name, text).unwrap() {
+                assert!(seen.insert(rule.clone()), "{name}: duplicate rule {rule}");
+            }
+        }
+    }
+
+    #[test]
+    fn community_check_needs_meta() {
+        let good = r#"rule Good { meta: author = "a" description = "d" reference = "https://github.com/digital-bombyx/smoky/issues/1" score = 80 condition: false }"#;
+        assert_eq!(check_community("g.yar", good).unwrap(), ["Good"]);
+        let no_ref =
+            r#"rule NoRef { meta: author = "a" description = "d" score = 80 condition: false }"#;
+        assert!(check_community("n.yar", no_ref)
+            .unwrap_err()
+            .contains("reference"));
+        assert!(check_community("b.yar", "rule Broken { condition: nope }").is_err());
+        assert!(check_community("e.yar", "// nothing").is_err());
+    }
 
     fn tmp(name: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("smoky-sig-{name}-{}", std::process::id()));

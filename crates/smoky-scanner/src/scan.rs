@@ -77,6 +77,10 @@ pub struct ScanSummary {
     pub files_cached: usize,
     pub detections: Vec<Detection>,
     pub skipped: Vec<SkippedFile>,
+    /// Совпадения, убранные как известные ложные срабатывания
+    /// (`rules/community/false-positives.toml`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub suppressed: Vec<smoky_core::community::Suppressed>,
 }
 
 #[derive(Debug, Clone)]
@@ -288,6 +292,8 @@ enum Outcome {
     Skip(SkippedFile),
     /// Файл проверен, но часть содержимого архива — нет.
     Partial(SkippedFile),
+    /// Совпадение убрано как известное ложное срабатывание.
+    Suppressed(smoky_core::community::Suppressed),
 }
 
 /// Встроенные правила эвристик (имена файлов, PE). Как и
@@ -330,7 +336,7 @@ fn scan_one(
     path: &Path,
     opts: &ScanOptions,
     files: &(dyn FileInspector + Sync),
-) -> (Outcome, Vec<SkippedFile>) {
+) -> (Outcome, Vec<Outcome>) {
     let skip = |reason: String| {
         (
             Outcome::Skip(SkippedFile {
@@ -481,16 +487,26 @@ fn scan_one(
         matches.extend(inner);
     }
 
+    let (hashed, suppressed) = suppress(
+        &mut matches,
+        &p,
+        smoky_core::community::FalsePositives::builtin(),
+        || sha256_file(path),
+    );
+    let mut extra: Vec<Outcome> = partial.into_iter().map(Outcome::Partial).collect();
+    extra.extend(suppressed.into_iter().map(Outcome::Suppressed));
+
     if matches.is_empty() {
-        // В кэш — только целиком проверенное
-        if partial.is_empty() {
+        // В кэш — только целиком проверенное и без убранных совпадений:
+        // иначе счёт убранных пропал бы со следующей проверки
+        if extra.is_empty() {
             if let Some(c) = &opts.cache {
                 c.mark_clean(path, &meta);
             }
         }
-        return (Outcome::Clean(size), partial);
+        return (Outcome::Clean(size), extra);
     }
-    let (sha256, hash_error) = match sha256_file(path) {
+    let (sha256, hash_error) = match hashed.unwrap_or_else(|| sha256_file(path)) {
         Ok(h) => (h, None),
         Err(e) => (String::new(), Some(e.to_string())),
     };
@@ -514,8 +530,42 @@ fn scan_one(
             matches,
             signature,
         }),
-        partial,
+        extra,
     )
+}
+
+/// Убрать известные ложные срабатывания. Часть записей — только для
+/// файлов с определённым хэшем, поэтому хэш считается (`hash`) лишь при
+/// упоминании правила; посчитанный возвращается, чтобы не считать дважды.
+fn suppress(
+    matches: &mut Vec<RuleMatch>,
+    path: &str,
+    fp: &smoky_core::community::FalsePositives,
+    hash: impl FnOnce() -> std::io::Result<String>,
+) -> (
+    Option<std::io::Result<String>>,
+    Vec<smoky_core::community::Suppressed>,
+) {
+    if !matches.iter().any(|m| fp.mentions(&m.rule)) {
+        return (None, Vec::new());
+    }
+    let h = hash();
+    let sha = h.as_deref().unwrap_or_default();
+    let mut suppressed: Vec<smoky_core::community::Suppressed> = Vec::new();
+    matches.retain(|m| match fp.yara_issue(&m.rule, sha) {
+        Some(issue) => {
+            if !suppressed.iter().any(|s| s.rule == m.rule) {
+                suppressed.push(smoky_core::community::Suppressed {
+                    path: path.to_owned(),
+                    rule: m.rule.clone(),
+                    issue,
+                });
+            }
+            false
+        }
+        None => true,
+    });
+    (Some(h), suppressed)
 }
 
 /// Срабатывания встроенного движка ClamAV — в том же виде, что и от
@@ -595,12 +645,12 @@ pub fn scan_list(
                     }
                     let next = rx.lock().ok().and_then(|r| r.recv().ok());
                     let Some(path) = next else { break };
-                    let (outcome, partial) = scan_one(&mut scanner, &path, opts, files);
+                    let (outcome, extra) = scan_one(&mut scanner, &path, opts, files);
                     let n = done.fetch_add(1, Ordering::Relaxed) + 1;
                     progress(n, total, &path);
                     if let Ok(mut r) = results.lock() {
                         r.push(outcome);
-                        r.extend(partial.into_iter().map(Outcome::Partial));
+                        r.extend(extra);
                     }
                 }
             });
@@ -625,6 +675,7 @@ pub fn scan_list(
                 summary.detections.push(d);
             }
             Outcome::Skip(s) | Outcome::Partial(s) => summary.skipped.push(s),
+            Outcome::Suppressed(s) => summary.suppressed.push(s),
         }
     }
     summary
@@ -632,6 +683,28 @@ pub fn scan_list(
         .sort_by(|a, b| b.severity.cmp(&a.severity).then(a.path.cmp(&b.path)));
     summary.skipped.sort_by(|a, b| a.path.cmp(&b.path));
     summary
+        .suppressed
+        .sort_by(|a, b| a.path.cmp(&b.path).then(a.rule.cmp(&b.rule)));
+    summary
+}
+
+/// INFO о совпадениях, убранных как известные ложные срабатывания: чтобы
+/// ошибочная запись в списке была заметна, а не прятала угрозу молча.
+pub fn suppressed_finding(
+    category: &str,
+    suppressed: &[smoky_core::community::Suppressed],
+) -> Option<Finding> {
+    (!suppressed.is_empty()).then(|| {
+        Finding::new(
+            category,
+            Severity::Info,
+            format!(
+                "{} match(es) ignored as known false positives (community list)",
+                suppressed.len()
+            ),
+        )
+        .with_data(suppressed.iter().take(200).collect::<Vec<_>>())
+    })
 }
 
 /// Находки для отчёта: по одной на файл и итоговая.
@@ -686,12 +759,54 @@ pub fn findings(summary: &ScanSummary) -> Vec<Finding> {
         total = total.with_data(summary.skipped.iter().take(200).collect::<Vec<_>>());
     }
     out.push(total);
+    out.extend(suppressed_finding("File Scan", &summary.suppressed));
     out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn known_false_positives_are_suppressed() {
+        let h = "ab".repeat(32);
+        let fp = smoky_core::community::FalsePositives::parse(&format!(
+            r#"
+[[yara]]
+rule = "Noisy"
+issue = 7
+reason = "r"
+
+[[yara]]
+rule = "OneFile"
+sha256 = ["{h}"]
+issue = 8
+reason = "r"
+"#
+        ))
+        .unwrap();
+        let m = |rule: &str| RuleMatch {
+            rule: rule.into(),
+            ..Default::default()
+        };
+        // Правила нет в списке — хэш не считается вовсе
+        let mut matches = vec![m("Real")];
+        let (hashed, s) = suppress(&mut matches, r"C:\x", &fp, || panic!("hashed"));
+        assert!(hashed.is_none() && s.is_empty() && matches.len() == 1);
+
+        let mut matches = vec![m("Noisy"), m("OneFile"), m("Real"), m("Noisy")];
+        let (hashed, s) = suppress(&mut matches, r"C:\x", &fp, || Ok(h.clone()));
+        assert_eq!(hashed.unwrap().unwrap(), h);
+        let left: Vec<&str> = matches.iter().map(|m| m.rule.as_str()).collect();
+        assert_eq!(left, ["Real"]);
+        let gone: Vec<(&str, u32)> = s.iter().map(|s| (s.rule.as_str(), s.issue)).collect();
+        assert_eq!(gone, [("Noisy", 7), ("OneFile", 8)]);
+
+        // Другой файл: запись с хэшем не подходит
+        let mut matches = vec![m("OneFile")];
+        let (_, s) = suppress(&mut matches, r"C:\y", &fp, || Ok("cd".repeat(32)));
+        assert!(s.is_empty() && matches.len() == 1);
+    }
 
     struct Files(bool);
     impl FileInspector for Files {
