@@ -4,6 +4,10 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+### Added
+
+- Export for a specialist: one zip to send to whoever helps you, made on the System check page ("Export for a specialist") or with `smoky-cli export --out <file.zip> [--days N]`. It holds the latest system check report (`report.html` and `scan.json`), the event logs of the last 7 days by default (Security, System, Application, PowerShell, Defender, Task Scheduler, Sysmon and a few more) as `.evtx` files, `file-hashes.csv` with the SHA-256, size and signer of the files named in WARN and ALERT findings, `manifest.json` with what was and wasn't collected, and `SHA256SUMS.txt` for `sha256sum -c`. In the app only the log export runs with administrator rights (through UAC); the window checks the hash of every exported log while packing it. Nothing is uploaded, and the MCP server can't make an export. (#52)
+
 ### Security
 
 - "Trust" on a finding that lists several items (suspicious services, non-standard scheduled tasks and the like) trusted the whole group, and because the count in the message was ignored, it also hid items found later: trusting one Focusrite service would have hidden a new malicious service too. Now each item has its own "Trust" button, keyed by the item itself (its name, path, command line and so on, but not its state or PID), and "Trust all" trusts only the items listed. A partly trusted finding shows the remaining items with the count updated; the trusted ones move to "Hidden trusted" and to the trusted section of the HTML report. Old trust entries for whole groups no longer hide anything, so such findings show up again once: trust the items you know.

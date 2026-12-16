@@ -37,13 +37,19 @@ pub enum Msg {
         #[serde(default)]
         sha256: String,
     },
+    /// Журналы для выгрузки специалисту выгружены (режим `--export-logs`).
+    Logs {
+        entries: Vec<smoky_app::export::LogEntry>,
+    },
     Error {
         message: String,
     },
 }
 
 /// Аргументы исполнителя: `<каталог данных> <канал> [--no-baseline]
-/// [--cancel-file ПУТЬ] [--user-sid SID] [--user-profile ПУТЬ]`. Возвращает код выхода.
+/// [--cancel-file ПУТЬ] [--user-sid SID] [--user-profile ПУТЬ]
+/// [--export-logs КАТАЛОГ --days N]`. С `--export-logs` вместо триажа
+/// выгружает журналы для специалиста в новый каталог. Возвращает код выхода.
 pub fn worker(args: &[String]) -> i32 {
     let (Some(data_dir), Some(chan)) = (args.first(), args.get(1)) else {
         return 2;
@@ -85,6 +91,36 @@ pub fn worker(args: &[String]) -> i32 {
     // с правами администратора не нужно
     let cancel_file = opt("--cancel-file").map(PathBuf::from);
     let cancel = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+
+    if let Some(dir) = opt("--export-logs") {
+        let days = opt("--days").and_then(|d| d.parse().ok()).unwrap_or(7);
+        let cancelled = || cancel_file.as_deref().is_some_and(Path::exists);
+        let res = smoky_app::export::export_logs(
+            Path::new(&dir),
+            days,
+            &cancelled,
+            &mut |step, total, what| {
+                send(&Msg::Progress {
+                    step,
+                    total,
+                    what: what.to_string(),
+                })
+            },
+        );
+        return match res {
+            Ok(entries) => {
+                send(&Msg::Logs { entries });
+                0
+            }
+            Err(e) => {
+                send(&Msg::Error {
+                    message: e.to_string(),
+                });
+                1
+            }
+        };
+    }
+
     let opts = smoky_app::TriageOptions {
         no_baseline,
         cancel: Some(cancel.clone()),
@@ -215,6 +251,42 @@ pub fn run(
     progress: &mut dyn FnMut(usize, usize, &str),
     cancelled: &dyn Fn() -> bool,
 ) -> Result<Verified, String> {
+    let extra = if no_baseline { " --no-baseline" } else { "" };
+    match spawn_worker(extra, progress, cancelled)? {
+        Msg::Done {
+            report_path,
+            sha256,
+        } => load_verified(Path::new(&report_path), &sha256),
+        Msg::Error { message } => Err(message),
+        _ => Err("@triage_no_result".into()),
+    }
+}
+
+/// Выгрузить журналы для специалиста с правами в новый каталог `dir`.
+/// Хэши файлов из ответа сверяются потом при упаковке.
+#[cfg(windows)]
+pub fn run_export_logs(
+    dir: &Path,
+    days: u32,
+    progress: &mut dyn FnMut(usize, usize, &str),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<smoky_app::export::LogEntry>, String> {
+    let extra = format!(" --export-logs {} --days {days}", quote(dir));
+    match spawn_worker(&extra, progress, cancelled)? {
+        Msg::Logs { entries } => Ok(entries),
+        Msg::Error { message } => Err(message),
+        _ => Err("@triage_no_result".into()),
+    }
+}
+
+/// Запустить копию `smoky.exe` исполнителем через UAC с аргументами `extra`
+/// и слушать канал, пока она не завершится. Возвращает итоговое сообщение.
+#[cfg(windows)]
+fn spawn_worker(
+    extra: &str,
+    progress: &mut dyn FnMut(usize, usize, &str),
+    cancelled: &dyn Fn() -> bool,
+) -> Result<Msg, String> {
     use windows::core::{HSTRING, PCWSTR};
     use windows::Win32::Foundation::{
         CloseHandle, ERROR_BROKEN_PIPE, ERROR_CANCELLED, ERROR_NO_DATA, ERROR_PIPE_CONNECTED,
@@ -271,9 +343,7 @@ pub fn run(
         quote(&smoky_app::paths::data_dir()),
         quote(Path::new(&chan))
     );
-    if no_baseline {
-        params.push_str(" --no-baseline");
-    }
+    params.push_str(extra);
     // Отмена — файлом-флагом во временном каталоге окна: канал односторонний
     let cancel_file =
         std::env::temp_dir().join(format!("smoky-cancel-{}", uuid::Uuid::new_v4().simple()));
@@ -358,11 +428,7 @@ pub fn run(
             for m in read_new(&data, &mut pos) {
                 match m {
                     Msg::Progress { step, total, what } => progress(step, total, &what),
-                    Msg::Done {
-                        report_path,
-                        sha256,
-                    } => result = Some(load_verified(Path::new(&report_path), &sha256)),
-                    Msg::Error { message } => result = Some(Err(message)),
+                    done => result = Some(done),
                 }
             }
         }
@@ -375,7 +441,7 @@ pub fn run(
         }
     }
     let _ = std::fs::remove_file(&cancel_file);
-    result.unwrap_or_else(|| Err("@triage_no_result".into()))
+    result.ok_or_else(|| "@triage_no_result".into())
 }
 
 /// Аргумент, по которому `smoky.exe` включает журналирование или
@@ -468,6 +534,16 @@ pub fn run(
     _progress: &mut dyn FnMut(usize, usize, &str),
     _cancelled: &dyn Fn() -> bool,
 ) -> Result<Verified, String> {
+    Err("@windows_only".into())
+}
+
+#[cfg(not(windows))]
+pub fn run_export_logs(
+    _dir: &Path,
+    _days: u32,
+    _progress: &mut dyn FnMut(usize, usize, &str),
+    _cancelled: &dyn Fn() -> bool,
+) -> Result<Vec<smoky_app::export::LogEntry>, String> {
     Err("@windows_only".into())
 }
 

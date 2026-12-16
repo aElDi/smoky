@@ -8,6 +8,7 @@
 
 pub mod app_update;
 pub mod audit;
+pub mod export;
 pub mod mcp;
 pub mod paths;
 pub mod reports;

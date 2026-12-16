@@ -181,6 +181,9 @@ export const api = {
   reportLoad: (id: string) => invoke<Report>("report_load", { id }),
   reportDelete: (id: string) => invoke<void>("report_delete", { id }),
   reportSaveHtml: (path: string, html: string) => invoke<void>("report_save_html", { path, html }),
+  exportForSpecialist: (path: string, days: number, reportId: string | null, html: string | null) =>
+    invoke<ExportResult>("export_for_specialist", { path, days, reportId, html }),
+  cancelExport: () => invoke<void>("cancel_export"),
 };
 
 export type KeyService = "malwarebazaar" | "virustotal";
@@ -442,6 +445,21 @@ export function pathOf(f: Finding): string | null {
   return null;
 }
 
+/** Журнал в выгрузке для специалиста. */
+export interface ExportLog {
+  channel: string;
+  file?: string;
+  status: "exported" | "missing" | "denied" | "failed";
+  error?: string;
+  bytes: number;
+}
+
+export interface ExportResult {
+  path: string;
+  size: number;
+  manifest: { computer: string; elevated: boolean; window_days: number; logs: ExportLog[]; file_hashes: number; notes: string[] };
+}
+
 export interface ShellStatus {
   registered: boolean;
   other_exe: boolean;
@@ -452,6 +470,8 @@ export const on = {
     listen<TriageProgress>("triage-progress", (e) => f(e.payload)),
   logsProgress: (f: (p: TriageProgress) => void): Promise<UnlistenFn> =>
     listen<TriageProgress>("logs-progress", (e) => f(e.payload)),
+  exportProgress: (f: (p: TriageProgress) => void): Promise<UnlistenFn> =>
+    listen<TriageProgress>("export-progress", (e) => f(e.payload)),
   scanProgress: (f: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("scan-progress", (e) => f(e.payload)),
   updateLog: (f: (line: string) => void): Promise<UnlistenFn> =>

@@ -99,6 +99,20 @@ enum Command {
         #[arg(long)]
         rules: Option<PathBuf>,
     },
+    /// Выгрузка для специалиста: zip с последним отчётом триажа, журналами
+    /// событий и хэшами файлов из находок. Журнал Security — только от
+    /// администратора. HTML-отчёт в выгрузку добавляет только приложение.
+    Export {
+        /// Куда записать zip
+        #[arg(long)]
+        out: PathBuf,
+        /// Журналы за последние N дней; 0 — целиком
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        /// scan.json триажа (по умолчанию последний)
+        #[arg(long)]
+        report: Option<PathBuf>,
+    },
     /// MCP-сервер по stdio: ИИ-ассистент (Claude Desktop, Claude Code)
     /// читает отчёты и карантин, проверяет файлы. Ничего не удаляет.
     Mcp,
@@ -295,6 +309,64 @@ fn logs(
         report.count(Severity::Warn)
     );
     Ok(report.exit_code())
+}
+
+fn export(out: &Out, zip: PathBuf, days: u32, report: Option<PathBuf>) -> Result<(), String> {
+    println!(
+        "{}",
+        out.paint(
+            "1;35",
+            &format!(
+                "===== smoky v{} — export for a specialist =====",
+                smoky_core::VERSION
+            )
+        )
+    );
+    let opts = smoky_app::export::ExportOptions {
+        out: zip,
+        days,
+        report,
+        html: None,
+        logs: None,
+        cancel: None,
+    };
+    let res = smoky_app::export::export(&opts, &mut |i, n, what| {
+        println!("{}", out.paint("36", &format!("[{i}/{n}] {what}")));
+    })
+    .map_err(|e| e.to_string())?;
+    let m = &res.manifest;
+    println!();
+    for l in &m.logs {
+        let (color, what) = match l.status {
+            smoky_app::export::LogStatus::Exported => ("32", format!("{} KB", l.bytes / 1024)),
+            smoky_app::export::LogStatus::Missing => ("90", "нет на этом компьютере".into()),
+            smoky_app::export::LogStatus::Denied => ("33", "нужны права администратора".into()),
+            smoky_app::export::LogStatus::Failed => ("31", l.error.clone().unwrap_or_default()),
+        };
+        println!("  {:<70} {}", l.channel, out.paint(color, &what));
+    }
+    for n in &m.notes {
+        println!("{}", out.paint("33", n));
+    }
+    println!();
+    println!("{}", out.paint("1;32", "===== Export completed ====="));
+    println!("Archive        : {} ({} KB)", res.path, res.size / 1024);
+    println!(
+        "Triage report  : {}",
+        m.report
+            .as_ref()
+            .map(|r| r.started.format("%Y-%m-%d %H:%M").to_string())
+            .unwrap_or_else(|| "нет — сначала запустите smoky-cli triage".into())
+    );
+    println!("Hashed files   : {}", m.file_hashes);
+    println!(
+        "{}",
+        out.paint(
+            "33",
+            "В архиве имя компьютера, пользователи, пути и командные строки: отправляйте его только тому, кому доверяете."
+        )
+    );
+    Ok(())
 }
 
 fn db_info_line(db: &smoky_scanner::SignatureDb) -> String {
@@ -649,6 +721,17 @@ fn main() -> ExitCode {
             rules,
         } => match logs(&out, paths, out_dir, rules) {
             Ok(code) => ExitCode::from(code as u8),
+            Err(e) => {
+                eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));
+                ExitCode::from(3)
+            }
+        },
+        Command::Export {
+            out: zip,
+            days,
+            report,
+        } => match export(&out, zip, days, report) {
+            Ok(()) => ExitCode::SUCCESS,
             Err(e) => {
                 eprintln!("{}", out.paint("31", &format!("Ошибка: {e}")));
                 ExitCode::from(3)

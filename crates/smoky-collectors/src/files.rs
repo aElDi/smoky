@@ -66,8 +66,9 @@ pub fn sha256_file(path: &str) -> Option<String> {
     Some(hex::encode_upper(h.finalize()))
 }
 
+/// Подпись файла (Authenticode, встроенная или каталожная).
 #[cfg(not(windows))]
-fn verify(_path: &str) -> SignatureInfo {
+pub fn verify(_path: &str) -> SignatureInfo {
     SignatureInfo {
         status: "Unsupported".into(),
         signer: String::new(),
@@ -75,8 +76,9 @@ fn verify(_path: &str) -> SignatureInfo {
     }
 }
 
+/// Подпись файла (Authenticode, встроенная или каталожная).
 #[cfg(windows)]
-fn verify(path: &str) -> SignatureInfo {
+pub fn verify(path: &str) -> SignatureInfo {
     win::verify(path)
 }
 

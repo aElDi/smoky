@@ -514,9 +514,97 @@ pub fn sigma_scan(
     })
 }
 
+/// Почему журнал не выгрузился.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ExportError {
+    /// Журнала нет на этом компьютере (Sysmon не установлен и т. п.).
+    Missing,
+    /// Нужны права администратора (журнал Security).
+    Denied,
+    Other(String),
+}
+
+/// Имя файла для журнала, как у Windows в `winevt\Logs`: `/` → `%4`.
+pub fn export_file_name(channel: &str) -> String {
+    let name: String = channel
+        .replace('/', "%4")
+        .chars()
+        .map(|c| if r#"\:*?"<>|"#.contains(c) { '_' } else { c })
+        .collect();
+    format!("{name}.evtx")
+}
+
+/// Выгрузить события журнала `channel` в файл `.evtx` (как `wevtutil epl`).
+/// `window_ms` — только за последние миллисекунды, `None` — всё. Файл
+/// `target` не должен существовать.
+#[cfg(windows)]
+pub fn export_log(
+    channel: &str,
+    target: &std::path::Path,
+    window_ms: Option<u64>,
+) -> Result<(), ExportError> {
+    use windows::core::{HRESULT, HSTRING};
+    use windows::Win32::Foundation::{
+        ERROR_ACCESS_DENIED, ERROR_EVT_CHANNEL_NOT_FOUND, ERROR_FILE_NOT_FOUND,
+        ERROR_PATH_NOT_FOUND,
+    };
+    use windows::Win32::System::EventLog::{EvtExportLog, EvtExportLogChannelPath};
+
+    let query = match window_ms {
+        Some(ms) => xpath_window(None, ms),
+        None => "*".to_owned(),
+    };
+    // SAFETY: строки живут до конца вызова, сессия — локальная (None).
+    unsafe {
+        EvtExportLog(
+            None,
+            &HSTRING::from(channel),
+            &HSTRING::from(query.as_str()),
+            &HSTRING::from(target.as_os_str()),
+            EvtExportLogChannelPath.0,
+        )
+    }
+    .map_err(|e| {
+        let code = e.code();
+        if [
+            ERROR_EVT_CHANNEL_NOT_FOUND,
+            ERROR_FILE_NOT_FOUND,
+            ERROR_PATH_NOT_FOUND,
+        ]
+        .iter()
+        .any(|c| code == HRESULT::from_win32(c.0))
+        {
+            ExportError::Missing
+        } else if code == HRESULT::from_win32(ERROR_ACCESS_DENIED.0) {
+            ExportError::Denied
+        } else {
+            ExportError::Other(e.message())
+        }
+    })
+}
+
+#[cfg(not(windows))]
+pub fn export_log(
+    _channel: &str,
+    _target: &std::path::Path,
+    _window_ms: Option<u64>,
+) -> Result<(), ExportError> {
+    Err(ExportError::Other("@windows_only".into()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn export_file_names() {
+        assert_eq!(export_file_name("Security"), "Security.evtx");
+        assert_eq!(
+            export_file_name("Microsoft-Windows-PowerShell/Operational"),
+            "Microsoft-Windows-PowerShell%4Operational.evtx"
+        );
+        assert_eq!(export_file_name("a\\b:c"), "a_b_c.evtx");
+    }
 
     #[test]
     fn xpath_query() {
