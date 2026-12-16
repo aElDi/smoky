@@ -2,6 +2,11 @@ name: Release
 
 # Собирает установщик и портативную сборку из тега и прикладывает их к
 # релизу GitHub.
+#
+# Релиз публикуется как предварительный (pre-release): проверка обновлений
+# в smoky его не видит, пока нет файлов. Когда файлы загружены, последний
+# шаг делает его обычным и последним — только тогда приходит уведомление.
+# Упала сборка — релиз остаётся предварительным, уведомления нет.
 # - Сам: при публикации релиза. GitHub берёт этот файл из коммита тега,
 #   поэтому сработает для тегов, созданных после его появления в main.
 # - Вручную: Actions → Release → Run workflow, указать тег (например
@@ -97,6 +102,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release upload $env:TAG (Get-ChildItem release-assets -File).FullName --clobber --repo "${{ github.repository }}"
+
+      # Только для релиза, опубликованного как предварительный: ручной
+      # перезапуск для старого тега не должен делать его последним
+      - name: Релиз из предварительного в обычный
+        if: github.event_name == 'release' && github.event.release.prerelease
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit $env:TAG --prerelease=false --latest --repo "${{ github.repository }}"
 
       # Сайт берёт версию из последнего релиза при деплое. Запускаем его на
       # main: окружение github-pages не пускает деплой с тега.

@@ -4,6 +4,8 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ## [Unreleased]
 
+## [0.4.0] — 2026-12-17
+
 ### Added
 
 - Community rules: `rules/community/` holds smoky's own YARA rules (files and process memory) and Sigma rules (event logs) for misses users report, and `false-positives.toml` with rules of the downloaded packs (YARA Forge, SigmaHQ, ClamAV) to ignore: a YARA or ClamAV rule for given file hashes or everywhere, a Sigma rule by id. They are built into smoky and change only with a release. Ignored matches show up as one INFO finding with the list. `cargo test` checks every rule and entry. New issue forms for false positives and missed detections; findings from rules have a "Report a false positive" button that opens the form with the smoky version, the rule and the file hash filled in, without paths or names. (#58)
@@ -124,7 +126,8 @@ The first release.
 - Quarantine works through a single file handle and expands 8.3 short names before checking the final path.
 - Rule updates are integrity-checked, MCP responses are size-limited, and state files are written atomically.
 
-[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/digital-bombyx/smoky/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/digital-bombyx/smoky/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/digital-bombyx/smoky/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/digital-bombyx/smoky/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/digital-bombyx/smoky/releases/tag/v0.1.0
