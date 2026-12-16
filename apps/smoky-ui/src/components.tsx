@@ -30,6 +30,7 @@ import {
   errorText,
   hasKeys,
   isTrusted,
+  nothingFoundLast,
   pathOf,
   trustKey,
   type Detection,
@@ -405,7 +406,7 @@ export function FindingList({
     [findings, settings, showTrusted],
   );
   const shown = useMemo(
-    () => (filter === "ALL" ? visible : visible.filter((f) => f.severity === filter)),
+    () => nothingFoundLast(filter === "ALL" ? visible : visible.filter((f) => f.severity === filter)),
     [visible, filter],
   );
   const c = counts(visible);

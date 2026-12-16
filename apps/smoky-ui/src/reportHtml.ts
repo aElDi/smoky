@@ -2,7 +2,7 @@
 // ресурсов, со строгим CSP. Все строки из отчёта — данные с проверяемой
 // машины (их мог написать вредонос), поэтому экранируются, а скрытые
 // символы (RLO и прочие) показываются как [U+XXXX].
-import { counts, type Finding, type Report, type ReportKind, type Severity } from "./api";
+import { counts, nothingFoundLast, type Finding, type Report, type ReportKind, type Severity } from "./api";
 import { findingText, problemsText } from "./components";
 import { formatDate, reportKindKey, type I18n } from "./i18n";
 
@@ -96,7 +96,7 @@ export function reportHtml(
   if (kind === "triage") meta.push([t("html.admin"), s.is_admin ? t("html.yes") : t("html.no")]);
   if (report.targets && report.targets.length > 0) meta.push([t("html.targets"), report.targets.join("\n")]);
 
-  const bySev = (sev: Severity) => shown.filter((f) => f.severity === sev);
+  const bySev = (sev: Severity) => nothingFoundLast(shown.filter((f) => f.severity === sev));
   const body = [
     section("ALERT", bySev("ALERT"), tr, true),
     section("WARN", bySev("WARN"), tr, true),
