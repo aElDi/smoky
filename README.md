@@ -330,14 +330,19 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 
 ## 🗺️ Roadmap
 
-- **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
-- **winget** (`winget install smoky`): in progress.
 - **Scheduled check.** A scheduled task rather than a service: a quiet weekly triage that notifies only about new ALERTs. "What changed since last time" and file integrity are only as good as how often smoky runs.
 - **Self-check.** Compare the installed files with `SHA256SUMS.txt` of the release, and notice when the downloaded rule packages were removed or changed: malware running as the user could otherwise blind the checks.
 - **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 
 Taking on a roadmap item, or already working on one? Open an issue for it (see [CONTRIBUTING.md](CONTRIBUTING.md#working-on-something-from-the-roadmap)), so others can see it's taken.
+
+### ⏳ Waiting on others
+
+These don't depend on code: they wait for someone else's decision.
+
+- **Code signing.** SignPath Foundation declined for now: it signs projects that already have wide public recognition, and invited us to apply again later. Stars, forks, mentions and articles about smoky help with exactly that. See [CODE_SIGNING.md](CODE_SIGNING.md).
+- **winget** (`winget install smoky`): the manifest is submitted and waits for review by the winget-pkgs maintainers.
 
 ## 🙏 Acknowledgements
 
