@@ -967,3 +967,32 @@ pre.data {
   flex-shrink: 0;
   margin-top: 2px;
 }
+
+/* Элементы групповой находки: у каждого своя кнопка «Доверять» */
+.group-items {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.group-items li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 4px 4px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+}
+.group-items li > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.group-items li > button {
+  flex-shrink: 0;
+}

@@ -2,7 +2,7 @@
 // ресурсов, со строгим CSP. Все строки из отчёта — данные с проверяемой
 // машины (их мог написать вредонос), поэтому экранируются, а скрытые
 // символы (RLO и прочие) показываются как [U+XXXX].
-import { counts, nothingFoundLast, type Finding, type Report, type ReportKind, type Severity } from "./api";
+import { counts, nothingFoundLast, type Finding, type Settings, splitTrusted, type Report, type ReportKind, type Severity } from "./api";
 import { findingText, problemsText } from "./components";
 import { formatDate, reportKindKey, type I18n } from "./i18n";
 
@@ -76,11 +76,11 @@ export function reportHtml(
   report: Report,
   kind: ReportKind,
   tr: Tr,
-  isTrusted: (f: Finding) => boolean,
+  settings: Settings | null,
 ): string {
   const { t, lang } = tr;
-  const shown = report.findings.filter((f) => !isTrusted(f));
-  const trusted = report.findings.filter(isTrusted);
+  // Групповые находки делятся по элементам: доверенные — в свой раздел
+  const { shown, trusted } = splitTrusted(report.findings, settings);
   const c = counts(shown);
   const kindTitle = t(reportKindKey(kind));
   const verdict = c.ALERT || c.WARN ? problemsText(c, lang) : t("reports.clean");

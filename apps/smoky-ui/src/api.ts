@@ -202,7 +202,8 @@ export interface KeyStatus {
 }
 
 export interface Trusted {
-  /** `sha256:<хэш>` — файл, `finding:<отпечаток>` — находка триажа. */
+  /** `sha256:<хэш>` — файл, `finding:<отпечаток>` — находка триажа,
+   *  `item:<категория>|<элемент>` — один элемент групповой находки. */
   key: string;
   label: string;
 }
@@ -323,8 +324,100 @@ export function trustKey(f: Finding): string {
 
 export function isTrusted(f: Finding, s: Settings | null): boolean {
   if (!s || s.trusted.length === 0) return false;
+  if (groupItems(f)) return splitTrusted([f], s).shown.length === 0;
   const k = trustKey(f);
   return s.trusted.some((t) => t.key === k);
+}
+
+/** Элементы групповой находки («Suspicious services detected (2)» и
+ *  подобные): data — непустой массив. Иначе null. */
+export function groupItems(f: Finding): unknown[] | null {
+  if (isDetection(f)) return null;
+  return Array.isArray(f.data) && f.data.length > 0 ? f.data : null;
+}
+
+/** Поля, которые меняются сами по себе (процесс перезапустился, служба
+ *  остановилась, прошло время): в ключ элемента не входят. Любое другое
+ *  изменение — путь, командная строка, подписант — даёт новый ключ, и
+ *  элемент снова показывается. */
+const VOLATILE = new Set([
+  "pid",
+  "ppid",
+  "parent_pid",
+  "session",
+  "state",
+  "status",
+  "time",
+  "when",
+  "start_time",
+  "started",
+  "uptime_secs",
+  "record_id",
+  "last_write",
+  "count",
+]);
+
+function stable(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stable);
+  if (v && typeof v === "object") {
+    const o = v as Record<string, unknown>;
+    return Object.keys(o)
+      .filter((k) => !VOLATILE.has(k))
+      .sort()
+      .map((k) => [k, stable(o[k])]);
+  }
+  return v;
+}
+
+/** Ключ доверия одного элемента групповой находки. */
+export function itemTrustKey(category: string, item: unknown): string {
+  return `item:${category}|${JSON.stringify(stable(item))}`;
+}
+
+/** Короткая подпись элемента: имя, путь или первая строка. */
+export function itemLabel(item: unknown): string {
+  if (typeof item === "string") return item;
+  if (item && typeof item === "object" && !Array.isArray(item)) {
+    const o = item as Record<string, unknown>;
+    for (const k of ["name", "display_name", "task_name", "path", "path_name", "exe", "image", "file", "domain", "command"]) {
+      const v = o[k];
+      if (typeof v === "string" && v.trim()) return v;
+    }
+    const first = Object.values(o).find((v) => typeof v === "string" && v.trim());
+    if (typeof first === "string") return first;
+  }
+  return JSON.stringify(item);
+}
+
+/** Часть групповой находки: те же поля, свои элементы, число в
+ *  сообщении — по ним. */
+function groupPart(f: Finding, items: unknown[], all: number): Finding {
+  return { ...f, data: items, message: f.message.replace(`(${all})`, `(${items.length})`) };
+}
+
+/** Разделить находки на показываемые и доверенные. Групповая находка
+ *  делится по элементам: доверенные элементы уходят в «доверенное»,
+ *  остальные остаются. Доверие ко всей группе (старый ключ `finding:`)
+ *  для групп не действует: оно прятало бы и новые элементы. */
+export function splitTrusted(findings: Finding[], s: Settings | null): { shown: Finding[]; trusted: Finding[] } {
+  const keys = new Set((s?.trusted ?? []).map((t) => t.key));
+  const shown: Finding[] = [];
+  const trusted: Finding[] = [];
+  for (const f of findings) {
+    const items = groupItems(f);
+    if (!items) {
+      (keys.size > 0 && keys.has(trustKey(f)) ? trusted : shown).push(f);
+      continue;
+    }
+    const tr = items.filter((i) => keys.has(itemTrustKey(f.category, i)));
+    if (tr.length === 0) shown.push(f);
+    else if (tr.length === items.length) trusted.push(f);
+    else {
+      shown.push(groupPart(f, items.filter((i) => !tr.includes(i)), items.length));
+      trusted.push(groupPart(f, tr, items.length));
+    }
+  }
+  return { shown, trusted };
 }
 
 /** Самый серьёзный уровень среди находок. */

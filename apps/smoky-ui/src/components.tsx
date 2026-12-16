@@ -29,9 +29,13 @@ import {
   counts,
   errorText,
   hasKeys,
+  groupItems,
   isTrusted,
+  itemLabel,
+  itemTrustKey,
   nothingFoundLast,
   pathOf,
+  splitTrusted,
   trustKey,
   type Detection,
   type Finding,
@@ -303,6 +307,11 @@ function FindingItem({ f }: { f: Finding }) {
   const path = pathOf(f);
   const trusted = isTrusted(f, settings);
   const msg = text(f);
+  // Групповая находка: доверие — к каждому элементу, а не ко всей группе
+  const items = groupItems(f);
+  const itemKeys = new Set((settings?.trusted ?? []).map((x) => x.key));
+  const itemTrust = (i: unknown) => ({ key: itemTrustKey(f.category, i), label: `${tCat(f.category)}: ${itemLabel(i)}` });
+  const canTrust = f.severity !== "INFO";
   return (
     <div className={`finding ${f.severity}`}>
       {expandable ? (
@@ -357,13 +366,43 @@ function FindingItem({ f }: { f: Finding }) {
               ))}
             </div>
           )}
+          {items && canTrust && (
+            <ul className="group-items" aria-label={t("findings.items")}>
+              {items.map((i, n) => {
+                const on = itemKeys.has(itemTrustKey(f.category, i));
+                return (
+                  <li key={n}>
+                    <span className="mono" title={itemLabel(i)}>
+                      {itemLabel(i)}
+                    </span>
+                    <button
+                      className="btn sm ghost"
+                      title={on ? undefined : t("findings.trustItemHint")}
+                      onClick={() => setTrusted(itemTrust(i), !on)}
+                    >
+                      <ShieldCheck size={14} /> {on ? t("findings.untrust") : t("findings.trust")}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
           <div className="row" style={{ gap: 8 }}>
             {path && (
               <button className="btn sm" onClick={() => revealItemInDir(path).catch(() => {})}>
                 <FolderOpen size={14} /> {t("scan.openFolder")}
               </button>
             )}
-            {f.severity !== "INFO" && (
+            {canTrust && items && items.length > 1 && (
+              <button
+                className="btn sm ghost"
+                title={trusted ? undefined : t("findings.trustAllHint")}
+                onClick={() => setTrusted(items.map(itemTrust), !trusted)}
+              >
+                <ShieldCheck size={14} /> {trusted ? t("findings.untrustAll") : t("findings.trustAll")}
+              </button>
+            )}
+            {canTrust && !items && (
               <button
                 className="btn sm ghost"
                 title={trusted ? undefined : t("findings.trustHint")}
@@ -400,10 +439,11 @@ export function FindingList({
   const { settings } = useStore();
   const [filter, setFilter] = useState<Severity | "ALL">("ALL");
   const [showTrusted, setShowTrusted] = useState(false);
-  const trustedCount = useMemo(() => findings.filter((f) => isTrusted(f, settings)).length, [findings, settings]);
+  const split = useMemo(() => splitTrusted(findings, settings), [findings, settings]);
+  const trustedCount = split.trusted.length;
   const visible = useMemo(
-    () => (showTrusted ? findings : findings.filter((f) => !isTrusted(f, settings))),
-    [findings, settings, showTrusted],
+    () => (showTrusted ? [...split.shown, ...split.trusted] : split.shown),
+    [split, showTrusted],
   );
   const shown = useMemo(
     () => nothingFoundLast(filter === "ALL" ? visible : visible.filter((f) => f.severity === filter)),

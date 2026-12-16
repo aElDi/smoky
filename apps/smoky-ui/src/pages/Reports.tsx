@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { save } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { Activity, ArrowLeft, Check, FileDown, FileSearch, Loader2, ScrollText, Search, Trash2 } from "lucide-react";
-import { api, counts, errorText, isTrusted, type Report, type ReportEntry } from "../api";
+import { api, counts, errorText, type Report, type ReportEntry } from "../api";
 import { ConfirmDialog, Counts, ErrorLine, FindingList, LinkButton, problemsText } from "../components";
 import { formatDate, reportKindKey, useI18n } from "../i18n";
 import { reportHtml } from "../reportHtml";
@@ -41,7 +41,7 @@ export function Reports({ openId }: { openId?: string }) {
     }).catch(() => null);
     if (!to) return;
     try {
-      await api.reportSaveHtml(to, reportHtml(report, entry.kind, i18n, (f) => isTrusted(f, settings)));
+      await api.reportSaveHtml(to, reportHtml(report, entry.kind, i18n, settings));
       setSavedTo(to);
     } catch (e) {
       setErr(errorText(e));
