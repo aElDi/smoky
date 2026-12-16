@@ -118,7 +118,7 @@ Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening
 
 - **Rights:** turning it on asks for administrator rights once (UAC). The task runs as you, with your highest rights, and only while you are signed in, so no password is stored and the notification reaches your desktop.
 - **Missed checks:** if the computer was off, the check runs when it is next on, but not earlier than 10 minutes after you sign in, at low priority and for at most 2 hours.
-- **Installed copy only:** a task with administrator rights that starts `smoky.exe` from a folder any program can write to would hand malware administrator rights, so the portable copy doesn't offer it.
+- **Only a copy installed in Program Files:** a task with administrator rights that starts `smoky.exe` from a folder any program can write to would hand malware administrator rights, so neither the portable copy nor an installation into another folder (such as `D:\smoky`, which on a second drive all signed-in users can usually write to) offers it.
 - Uninstalling smoky removes the task.
 
 ### 📦 Export for a specialist

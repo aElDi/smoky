@@ -525,6 +525,14 @@ function weekday(day: number, lang: Lang): string {
   return new Date(2024, 0, day).toLocaleDateString(lang === "ru" ? "ru-RU" : "en-GB", { weekday: "long" });
 }
 
+const pad2 = (n: number) => String(n).padStart(2, "0");
+const HOURS = Array.from({ length: 24 }, (_, h) => pad2(h));
+/** Минуты с шагом 5; время, заданное раньше иначе, тоже остаётся в списке. */
+function minutes(current: string): string[] {
+  const list = Array.from({ length: 12 }, (_, i) => pad2(i * 5));
+  return list.includes(current) ? list : [...list, current].sort();
+}
+
 function ScheduleSettings() {
   const { t, lang } = useI18n();
   const nav = useNav();
@@ -562,7 +570,9 @@ function ScheduleSettings() {
     <div className="stack">
       <div className="muted small">{t("settings.scheduleHint")}</div>
       {!st.available ? (
-        <div className="muted small">{t("settings.schedulePortable")}</div>
+        <div className="muted small">
+          {st.installed ? t("settings.scheduleUnprotected", { dir: st.exe_dir }) : t("settings.schedulePortable")}
+        </div>
       ) : (
         <>
           <div className="row small" style={{ gap: 8 }}>
@@ -597,13 +607,31 @@ function ScheduleSettings() {
                 ))}
               </select>
             )}
-            <input
-              type="time"
-              aria-label={t("settings.scheduleTime")}
-              value={plan.time}
-              onChange={(e) => e.target.value && setPlan({ ...plan, time: e.target.value.slice(0, 5) })}
+            <select
+              aria-label={t("settings.scheduleHour")}
+              value={plan.time.slice(0, 2)}
+              onChange={(e) => setPlan({ ...plan, time: `${e.target.value}:${plan.time.slice(3)}` })}
               disabled={busy !== null}
-            />
+            >
+              {HOURS.map((h) => (
+                <option key={h} value={h}>
+                  {h}
+                </option>
+              ))}
+            </select>
+            <span aria-hidden>:</span>
+            <select
+              aria-label={t("settings.scheduleMinute")}
+              value={plan.time.slice(3)}
+              onChange={(e) => setPlan({ ...plan, time: `${plan.time.slice(0, 2)}:${e.target.value}` })}
+              disabled={busy !== null}
+            >
+              {minutes(plan.time.slice(3)).map((m) => (
+                <option key={m} value={m}>
+                  {m}
+                </option>
+              ))}
+            </select>
           </div>
           <ErrorLine text={err} />
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

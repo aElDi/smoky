@@ -490,8 +490,11 @@ export interface ScheduleLastRun {
 }
 
 export interface ScheduleStatus {
-  /** Только установленная копия. */
+  /** Только копия, установленная в Program Files. */
   available: boolean;
+  /** Не портативная копия: недоступна, потому что установлена не в Program Files. */
+  installed: boolean;
+  exe_dir: string;
   enabled: boolean;
   plan: SchedulePlan;
   last: ScheduleLastRun | null;

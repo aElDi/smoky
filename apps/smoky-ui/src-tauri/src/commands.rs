@@ -999,6 +999,10 @@ pub struct ScheduleStatus {
     /// Только установленная копия (Program Files): портативной задание с
     /// правами администратора не создаётся.
     available: bool,
+    /// Почему недоступна: портативная копия (`false`) или установка не в
+    /// Program Files (`true`, тогда `exe_dir` — куда установлена).
+    installed: bool,
+    exe_dir: String,
     /// Задание есть в Планировщике.
     enabled: bool,
     plan: smoky_app::schedule::Plan,
@@ -1009,6 +1013,8 @@ fn schedule_status_now() -> ScheduleStatus {
     let st = smoky_app::schedule::load_state(&smoky_app::schedule::state_file());
     ScheduleStatus {
         available: smoky_app::paths::exe_dir_protected(),
+        installed: !smoky_app::paths::is_portable(),
+        exe_dir: smoky_app::paths::exe_dir().display().to_string(),
         enabled: smoky_app::schedule::task_exists(),
         plan: st.plan.unwrap_or_default(),
         last: st.last,
