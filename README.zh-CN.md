@@ -108,7 +108,7 @@
 
 ### 📦 导出给专家
 
-需要别人帮忙查看时，smoky 会打包一个 zip 供你发送给对方：最近一次系统检查的报告（浏览器用的 `report.html`，脚本用的 `scan.json`）；最近 7 天的事件日志（Security、System、Application、PowerShell、Defender、任务计划程序、已安装时的 Sysmon 等），以普通 `.evtx` 文件保存；以及 `file-hashes.csv`，列出 WARN 和 ALERT 发现项中每个文件的 SHA-256、大小和签名者。`manifest.json` 说明收集了什么、缺少什么（本机没有的日志，或没有管理员权限时的 Security），`SHA256SUMS.txt` 让接收方核对途中没有被改动（`sha256sum -c SHA256SUMS.txt`）。专家可以用自己的工具（浏览器、事件查看器、Chainsaw、Hayabusa）或 smoky 的"来自另一台计算机的事件日志"打开。smoky 不会上传任何内容：文件由你自己发送。其中包含计算机名、用户名、路径和命令行，请只发给你信任的人。应用中："系统检查" → "导出给专家"（日志通过 UAC 导出）；命令行：`smoky-cli export --out case.zip [--days 7]`（以管理员身份运行才能导出 Security 日志；`report.html` 只有应用会添加）。
+需要别人帮忙查看时，smoky 会打包一个 zip 供你发送给对方：最近一次系统检查的报告（浏览器用的 `report.html`，脚本用的 `scan.json`）；最近 7 天的事件日志（Security、System、Application、PowerShell、Defender、任务计划程序、已安装时的 Sysmon 等），以普通 `.evtx` 文件保存；`baseline.json`，包含上次检查时的全部自启动项、服务、计划任务、管理员和防火墙规则；以及 `file-hashes.csv`，列出 WARN 和 ALERT 发现项中每个文件的 SHA-256、大小和签名者。`manifest.json` 说明收集了什么、缺少什么（本机没有的日志，或没有管理员权限时的 Security），`SHA256SUMS.txt` 让接收方核对途中没有被改动（`sha256sum -c SHA256SUMS.txt`）。专家可以用自己的工具（浏览器、事件查看器、Chainsaw、Hayabusa）或 smoky 的"来自另一台计算机的事件日志"打开。smoky 不会上传任何内容：文件由你自己发送。其中包含计算机名、用户名、路径和命令行，请只发给你信任的人。应用中："系统检查" → "导出给专家"（日志通过 UAC 导出）；命令行：`smoky-cli export --out case.zip [--days 7]`（以管理员身份运行才能导出 Security 日志；`report.html` 只有应用会添加）。
 
 ### 🧾 文件完整性 (FIM)
 

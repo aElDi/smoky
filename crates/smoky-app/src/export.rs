@@ -5,6 +5,8 @@
 //!   окно, у CLI его нет);
 //! - `logs\*.evtx` — журналы событий за последние дни, выгруженные как
 //!   `wevtutil epl`;
+//! - `baseline.json` — полный снимок с последнего триажа с правами:
+//!   автозапуск, службы, задания, администраторы, фаервол;
 //! - `file-hashes.csv` — SHA-256 и подпись файлов из находок WARN и ALERT;
 //! - `manifest.json` — что и откуда выгружено;
 //! - `SHA256SUMS.txt` — хэши всех файлов архива для `sha256sum -c`.
@@ -121,7 +123,17 @@ pub struct Manifest {
     pub logs: Vec<LogEntry>,
     /// Строк в `file-hashes.csv`.
     pub file_hashes: usize,
+    /// Снимок системы в архиве (`baseline.json`).
+    #[serde(default)]
+    pub baseline: Option<BaselineRef>,
     pub notes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BaselineRef {
+    pub created: Option<DateTime<Local>>,
+    /// Снимок сделан тем же триажем, что и отчёт в архиве.
+    pub matches_report: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -245,6 +257,16 @@ pub fn export(
             None
         }
     };
+    let baseline = copy_baseline(&tmp.0, report.as_ref());
+    match &baseline {
+        None => notes.push(
+            "No baseline.json: it is saved by a system check with administrator rights.".to_owned(),
+        ),
+        Some(b) if !b.matches_report && report.is_some() => {
+            notes.push("baseline.json is from a different system check than scan.json.".to_owned())
+        }
+        _ => {}
+    }
     let html = match (&opts.html, &report) {
         (Some(h), Some(_)) => {
             std::fs::write(tmp.0.join("report.html"), h)
@@ -323,6 +345,7 @@ pub fn export(
         html,
         logs,
         file_hashes: hashed,
+        baseline,
         notes,
     };
     let json = serde_json::to_string_pretty(&manifest).map_err(|e| AppError::Io(e.to_string()))?;
@@ -334,6 +357,37 @@ pub fn export(
         path: opts.out.display().to_string(),
         size,
         manifest,
+    })
+}
+
+/// Где лежит `baseline.json`: у установленной копии — `state\` рядом с
+/// exe (его пишет триаж с правами), иначе — `scans\`.
+fn baseline_path() -> PathBuf {
+    let protected = crate::paths::exe_dir().join("state").join("baseline.json");
+    if crate::paths::exe_dir_protected() && protected.is_file() {
+        protected
+    } else {
+        crate::paths::scans_dir().join("baseline.json")
+    }
+}
+
+/// Скопировать `baseline.json` в каталог выгрузки, если он есть и читается.
+fn copy_baseline(dir: &Path, report: Option<&Report>) -> Option<BaselineRef> {
+    copy_baseline_from(&baseline_path(), dir, report)
+}
+
+fn copy_baseline_from(src: &Path, dir: &Path, report: Option<&Report>) -> Option<BaselineRef> {
+    let bytes = std::fs::read(src).ok()?;
+    let b: smoky_analysis::baseline::Baseline = serde_json::from_slice(&bytes).ok()?;
+    std::fs::write(dir.join("baseline.json"), &bytes).ok()?;
+    // Снимок пишется в середине триажа: между началом и концом отчёта
+    let matches_report = match (b.created, report) {
+        (Some(c), Some(r)) => r.started <= c && c <= r.finished,
+        _ => false,
+    };
+    Some(BaselineRef {
+        created: b.created,
+        matches_report,
     })
 }
 
@@ -452,7 +506,12 @@ type ArchiveFile = (String, PathBuf, Option<String>);
 /// файлы в каталоге журналов в архив не попадут.
 fn archive_files(dir: &Path, logs_dir: &Path, logs: &[LogEntry]) -> Result<Vec<ArchiveFile>> {
     let mut files = Vec::new();
-    for name in ["report.html", "scan.json", "file-hashes.csv"] {
+    for name in [
+        "report.html",
+        "scan.json",
+        "baseline.json",
+        "file-hashes.csv",
+    ] {
         if dir.join(name).is_file() {
             files.push((name.to_owned(), dir.join(name), None));
         }
@@ -603,6 +662,7 @@ mod tests {
             html: false,
             logs,
             file_hashes: 0,
+            baseline: None,
             notes: vec![],
         }
     }
@@ -698,6 +758,41 @@ mod tests {
         assert!(err(&[other]).starts_with("@export_log_changed|"));
         // Недописанный архив убран
         assert!(!out.exists() && !out.with_extension("zip.part").exists());
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn baseline_is_copied_and_matched_to_report() {
+        let dir = std::env::temp_dir().join(format!("smoky-bl-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let r = report(vec![]);
+        let src = dir.join("src.json");
+        let mid = r.started + (r.finished - r.started) / 2;
+        let write = |created: Option<DateTime<Local>>| {
+            let b = smoky_analysis::baseline::Baseline {
+                created,
+                items: Default::default(),
+            };
+            std::fs::write(&src, serde_json::to_string(&b).unwrap()).unwrap();
+        };
+
+        write(Some(mid));
+        let b = copy_baseline_from(&src, &dir, Some(&r)).unwrap();
+        assert!(b.matches_report);
+        assert!(dir.join("baseline.json").is_file());
+
+        write(Some(r.started - chrono::Duration::days(1)));
+        assert!(
+            !copy_baseline_from(&src, &dir, Some(&r))
+                .unwrap()
+                .matches_report
+        );
+
+        // Битый или отсутствующий файл — без baseline
+        std::fs::write(&src, b"not json").unwrap();
+        assert!(copy_baseline_from(&src, &dir, Some(&r)).is_none());
+        assert!(copy_baseline_from(&dir.join("none.json"), &dir, Some(&r)).is_none());
 
         std::fs::remove_dir_all(&dir).unwrap();
     }
