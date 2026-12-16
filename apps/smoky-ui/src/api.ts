@@ -13,10 +13,19 @@ export interface Finding {
   data?: unknown;
 }
 
-/** Сведение «ничего не найдено» («No suspicious services found» и
- *  подобные): проверка прошла впустую, читать там нечего. */
+/** Сведения «всё в порядке», которые не начинаются с «No ». */
+const ALL_CLEAR = new Set([
+  "RDP is disabled",
+  "Startup folders are empty",
+  "Winlogon Shell/Userinit are default",
+  "All Windows Firewall profiles enabled",
+  "Defender real-time protection and tamper protection are active",
+]);
+
+/** Сведение «ничего не найдено» («No suspicious services found», «RDP is
+ *  disabled» и подобные): проверка прошла впустую, читать там нечего. */
 export function isNothingFound(f: Finding): boolean {
-  return f.severity === "INFO" && f.message.startsWith("No ");
+  return f.severity === "INFO" && (f.message.startsWith("No ") || ALL_CLEAR.has(f.message));
 }
 
 /** Находки в прежнем порядке, но «ничего не найдено» — в самом конце. */

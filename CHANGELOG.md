@@ -14,7 +14,7 @@ All notable changes to smoky are listed here. The format follows [Keep a Changel
 
 ### Changed
 
-- "Nothing found" information (No suspicious services found, No active BITS jobs and the like) is shown at the end of the findings list and of the HTML report, after the information that says something. Older reports are shown the same way.
+- "Nothing found" and "all clear" information (No suspicious services found, No active BITS jobs, RDP is disabled, Startup folders are empty and the like) is shown at the end of the findings list and of the HTML report, after the information that says something. Older reports are shown the same way.
 
 ## [0.3.0] — 2026-12-14
 

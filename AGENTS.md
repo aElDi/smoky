@@ -49,7 +49,7 @@ Run the app with `cd apps\smoky-ui; npm run tauri dev`, the CLI with `cargo run 
 
 - Finding messages and categories are English and stable: the UI translates categories and their "what is it / what to do" texts from the `categories` table in `i18n.tsx`. A new category needs an entry there, in English and Russian.
 - Every new UI string goes into both `en` and `ru` in `i18n.tsx`; TypeScript fails the build if `ru` misses a key.
-- "Nothing found" results are `INFO` findings whose message starts with `No ` (for example `No suspicious services found`). The UI sorts them to the end, so keep that wording.
+- "Nothing found" results are `INFO` findings whose message starts with `No ` (for example `No suspicious services found`). The UI sorts them to the end, so keep that wording. A few "all clear" messages with other wording (`RDP is disabled` and the like) are listed in `ALL_CLEAR` in `api.ts`: rename one there too, and add a new one there if it can't start with `No `.
 - A finding that lists several items keeps them as an array in `data`, one object per item. Users trust such items one by one: the key is the item itself minus volatile fields (see `VOLATILE` in `api.ts`). If you add a field that changes on its own between runs (a PID, a timestamp, a state), add it to that list.
 - Report files (`scan.json`) are read by older and newer versions of the app; add fields with `#[serde(default)]`, don't rename or remove them.
 
