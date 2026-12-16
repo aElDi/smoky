@@ -536,6 +536,10 @@ select,
   border-radius: 8px;
   padding: 7px 10px;
 }
+/* Списки одного размера везде, даже внутри мелкой подписи (.small) */
+select {
+  font-size: 14px;
+}
 .input {
   width: 340px;
   max-width: 100%;
