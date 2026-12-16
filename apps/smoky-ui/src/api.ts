@@ -13,6 +13,17 @@ export interface Finding {
   data?: unknown;
 }
 
+/** Сведение «ничего не найдено» («No suspicious services found» и
+ *  подобные): проверка прошла впустую, читать там нечего. */
+export function isNothingFound(f: Finding): boolean {
+  return f.severity === "INFO" && f.message.startsWith("No ");
+}
+
+/** Находки в прежнем порядке, но «ничего не найдено» — в самом конце. */
+export function nothingFoundLast(findings: Finding[]): Finding[] {
+  return [...findings.filter((f) => !isNothingFound(f)), ...findings.filter(isNothingFound)];
+}
+
 export interface Report {
   smoky_version: string;
   /** Что проверяли (проверка файлов). */
