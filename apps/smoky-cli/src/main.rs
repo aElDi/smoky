@@ -135,6 +135,14 @@ enum Command {
     /// Скачать правила Sigma (пакет Core SigmaHQ) для проверки журналов
     /// событий Windows
     UpdateSigma,
+    /// Самопроверка: файлы smoky совпадают с опубликованными в релизе, пакеты
+    /// правил не пропали и не изменились с прошлой проверки системы.
+    /// Код выхода: 0 — всё в порядке, 1 — WARN, 2 — ALERT
+    SelfCheck {
+        /// Не скачивать список хэшей с GitHub (только из кэша)
+        #[arg(long)]
+        offline: bool,
+    },
     /// Карантин: список, восстановление, удаление
     Quarantine {
         #[command(subcommand)]
@@ -757,6 +765,18 @@ fn main() -> ExitCode {
                 ExitCode::from(3)
             }
         },
+        Command::SelfCheck { offline } => {
+            let findings = smoky_app::selfcheck::on_demand(!offline);
+            for f in &findings {
+                out.finding(f);
+            }
+            let worst = findings.iter().map(|f| f.severity).max();
+            ExitCode::from(match worst {
+                Some(Severity::Alert) => 2,
+                Some(Severity::Warn) => 1,
+                _ => 0,
+            })
+        }
         Command::UpdateSigma => match update_sigma(&out) {
             Ok(()) => ExitCode::SUCCESS,
             Err(e) => {

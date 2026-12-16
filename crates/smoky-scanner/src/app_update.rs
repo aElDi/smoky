@@ -85,9 +85,95 @@ pub fn fetch_latest() -> Result<LatestRelease, UpdateError> {
         .ok_or_else(|| UpdateError::Http(format!("{API_LATEST}: no release version in the answer")))
 }
 
+/// Релиз по тегу: `…/releases/tags/v0.3.0`.
+const API_TAG: &str = "https://api.github.com/repos/digital-bombyx/smoky/releases/tags/v";
+/// Ассеты релизов smoky скачиваются только отсюда.
+const DOWNLOAD: &str = "https://github.com/digital-bombyx/smoky/releases/download/";
+
+/// Ассет со списком хэшей файлов версии (самопроверка): `smoky-0.4.0-files.sha256`.
+pub fn files_asset_name(version: &str) -> String {
+    format!("smoky-{version}-files.sha256")
+}
+
+/// Ссылка на ассет `name` и его SHA-256 (поле `digest`) из ответа API
+/// релиза. Ссылка — только на ассеты релизов smoky.
+pub fn asset_from_release(json: &[u8], name: &str) -> Option<(String, Option<String>)> {
+    let v: serde_json::Value = serde_json::from_slice(json).ok()?;
+    let asset = v
+        .get("assets")?
+        .as_array()?
+        .iter()
+        .find(|a| a.get("name").and_then(serde_json::Value::as_str) == Some(name))?;
+    let url = asset.get("browser_download_url")?.as_str()?;
+    if !url.starts_with(DOWNLOAD) || url.contains("..") {
+        return None;
+    }
+    let digest = asset
+        .get("digest")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|d| d.strip_prefix("sha256:"))
+        .map(str::to_ascii_lowercase);
+    Some((url.to_string(), digest))
+}
+
+fn get_limited(url: &str, limit: u64) -> Result<Vec<u8>, UpdateError> {
+    let mut resp = agent()
+        .get(url)
+        .header("Accept", "application/vnd.github+json")
+        .call()
+        .map_err(|e| UpdateError::Http(format!("{url}: {e}")))?;
+    resp.body_mut()
+        .with_config()
+        .limit(limit)
+        .read_to_vec()
+        .map_err(|e| UpdateError::Http(format!("{url}: {e}")))
+}
+
+/// Скачать список хэшей файлов версии `version` из её релиза на GitHub.
+/// `Ok(None)` — в релизе такого списка нет (релизы до самопроверки).
+pub fn fetch_release_files(version: &str) -> Result<Option<String>, UpdateError> {
+    let (a, b, c) = parse_version(version)
+        .ok_or_else(|| UpdateError::Http(format!("{version}: not a release version")))?;
+    let version = format!("{a}.{b}.{c}");
+    let api = format!("{API_TAG}{version}");
+    let body = get_limited(&api, 4 * 1024 * 1024)?;
+    let name = files_asset_name(&version);
+    let Some((url, digest)) = asset_from_release(&body, &name) else {
+        return Ok(None);
+    };
+    let bytes = get_limited(&url, 1024 * 1024)?;
+    if let Some(d) = digest {
+        use sha2::{Digest, Sha256};
+        let got = hex::encode(Sha256::digest(&bytes));
+        if got != d {
+            return Err(UpdateError::Integrity(format!(
+                "{name}: sha256 {got}, published {d}"
+            )));
+        }
+    }
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| UpdateError::Integrity(format!("{name}: not text")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn release_asset_url_and_digest() {
+        let json = br#"{"assets":[
+            {"name":"smoky-0.4.0-files.sha256","digest":"sha256:ABCD",
+             "browser_download_url":"https://github.com/digital-bombyx/smoky/releases/download/v0.4.0/smoky-0.4.0-files.sha256"},
+            {"name":"evil.sha256","browser_download_url":"https://example.com/evil.sha256"}]}"#;
+        assert_eq!(files_asset_name("0.4.0"), "smoky-0.4.0-files.sha256");
+        let (url, d) = asset_from_release(json, "smoky-0.4.0-files.sha256").unwrap();
+        assert!(url.ends_with("/v0.4.0/smoky-0.4.0-files.sha256"));
+        assert_eq!(d.as_deref(), Some("abcd"));
+        // Ссылка не на релизы smoky — не берём
+        assert!(asset_from_release(json, "evil.sha256").is_none());
+        assert!(asset_from_release(json, "missing").is_none());
+    }
 
     #[test]
     fn versions() {

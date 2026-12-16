@@ -99,6 +99,15 @@ It doesn't sit in the background: run it when you want to check the system or a 
 - **Event log files from another computer:** the same rules check `.evtx` files, for example logs copied from a computer you are helping (`wevtutil epl Security Security.evtx` as administrator there, or a copy of `C:\Windows\System32\winevt\Logs`) or archived logs of this one. Every event of each file is read, without the 7-day window, and no administrator rights are needed. In the app: System check → "Event logs from another computer"; on the command line: `smoky-cli logs <files and folders>`. The result is `scans\Log_Scan_<date_time>\scan.json`.
 - **Configuration:** RDP and NLA, members of the Administrators group, the built-in Administrator, Windows Firewall profiles (aware of third-party firewalls) and inbound-allow rules for programs in Temp, Downloads and AppData.
 
+### 🪞 Self-check
+
+Malware can blind a scanner without touching anything else: patch the portable `smoky.exe` or delete the rule packages, so the next check quietly finds less. Every system check checks smoky itself:
+
+- **Its own files** against `smoky-<version>-files.sha256`, which each release publishes next to the installer: the hashes of every file the installer and the portable zip put on disk. The list is downloaded once per version (only if update checks are on, or by `smoky-cli self-check`) and kept with smoky's state. A changed file is an ALERT. Copies built from source have no published hashes and skip this part.
+- **The downloaded rules** (YARA, Sigma, abuse.ch feeds, the ClamAV database) against a snapshot from the previous check: a package that disappeared, changed without an update, or shrank by more than half in an update is a WARN. Antivirus programs sometimes delete rule files themselves, so download them again before assuming an attack.
+
+For the installed copy the snapshot and the list are kept in `state\` next to the program in Program Files, where malware without administrator rights can't rewrite them along with the rules; the portable copy keeps them in its own folder, which is weaker. `smoky-cli self-check [--offline]` runs the same check without changing the snapshot (exit code 0, 1 for WARN, 2 for ALERT).
+
 ### 🕰️ What changed since last time
 
 Every run saves `scans\baseline.json`: autoruns, services, tasks, WMI, listening ports, IFEO, Defender exclusions and allowed threats, administrators, firewall. The next run shows what was added and removed; new persistence entries are WARN. Turn off with `--no-baseline`.
@@ -331,7 +340,6 @@ Detection rules live in [`rules/default.toml`](rules/default.toml) and are built
 ## 🗺️ Roadmap
 
 - **Scheduled check.** A scheduled task rather than a service: a quiet weekly triage that notifies only about new ALERTs. "What changed since last time" and file integrity are only as good as how often smoky runs.
-- **Self-check.** Compare the installed files with `SHA256SUMS.txt` of the release, and notice when the downloaded rule packages were removed or changed: malware running as the user could otherwise blind the checks.
 - **Community rules.** A folder of smoky's own YARA and Sigma rules for false positives and misses users report, with issue templates for both.
 - **More languages.** smoky speaks English and Russian for now. Translations are welcome as pull requests: the app's texts, including the "what is it / what to do" explanations for every finding, are in [`apps/smoky-ui/src/i18n.tsx`](apps/smoky-ui/src/i18n.tsx), and a translated README is welcome too (there is already a [Chinese one](README.zh-CN.md)). Not sure where to start? Open an issue and we'll help.
 
